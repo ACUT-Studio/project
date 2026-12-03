@@ -3,9 +3,11 @@ using Acut.Core.Abstractions;
 using Acut.Core.Services;
 using Acut.Data;
 using Acut.Data.Sqlite;
+using acut.Logging;
 using acut.Services;
 using acut.ViewModels;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace acut;
 
@@ -13,24 +15,38 @@ namespace acut;
 public partial class App : Application
 {
     private ServiceProvider? _services;
+    private ILoggerFactory? _loggerFactory;
 
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
 
+        ILogger<App>? logger = null;
         try
         {
+            _loggerFactory = AppLogging.CreateLoggerFactory();
+            AppLogging.RegisterGlobalExceptionHandlers(this);
+            logger = _loggerFactory.CreateLogger<App>();
+
+            logger.LogInformation(
+                "Starting AcutStudio (DatabasePath: {DatabasePath}, LogDirectory: {LogDirectory})",
+                SqliteConnectionFactory.DefaultDatabasePath,
+                AppLogging.LogDirectory);
+
             var collection = new ServiceCollection();
-            ConfigureServices(collection);
+            ConfigureServices(collection, _loggerFactory);
             _services = collection.BuildServiceProvider();
 
             _services.GetRequiredService<DatabaseInitializer>().Initialize();
 
             _services.GetRequiredService<MainWindow>().Show();
             _services.GetRequiredService<NavigationService>().NavigateTo<MainMenuViewModel>();
+
+            logger.LogInformation("AcutStudio startup completed");
         }
         catch (Exception ex)
         {
+            logger?.LogCritical(ex, "Failed to start AcutStudio");
             MessageBox.Show($"Не вдалося запустити гру:\n{ex.Message}", "AcutStudio",
                 MessageBoxButton.OK, MessageBoxImage.Error);
             Shutdown(-1);
@@ -40,11 +56,16 @@ public partial class App : Application
     protected override void OnExit(ExitEventArgs e)
     {
         _services?.Dispose();
+        AppLogging.Shutdown(_loggerFactory, e.ApplicationExitCode);
         base.OnExit(e);
     }
 
-    private static void ConfigureServices(IServiceCollection services)
+    private static void ConfigureServices(IServiceCollection services, ILoggerFactory loggerFactory)
     {
+        // Logging
+        services.AddSingleton(loggerFactory);
+        services.AddSingleton(typeof(ILogger<>), typeof(Logger<>));
+
         // Data
         services.AddSingleton(new SqliteConnectionFactory(SqliteConnectionFactory.DefaultDatabasePath));
         services.AddSingleton<DatabaseInitializer>();

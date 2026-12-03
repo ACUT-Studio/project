@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Acut.Core.Abstractions;
 using Acut.Core.Domain.Characters;
 using Acut.Core.Domain.Combat;
@@ -7,6 +8,8 @@ using Acut.Core.Domain.Progress;
 using Acut.Core.Services;
 using Acut.Data.Mapping;
 using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Acut.Data.Sqlite;
 
@@ -18,11 +21,19 @@ public sealed class SqliteSaveRepository : ISaveRepository
 {
     private readonly SqliteConnectionFactory _factory;
     private readonly ICatalogRepository _catalog;
+    private readonly ILogger<SqliteSaveRepository> _logger;
+    private readonly ILoggerFactory? _loggerFactory;
 
-    public SqliteSaveRepository(SqliteConnectionFactory factory, ICatalogRepository catalog)
+    public SqliteSaveRepository(
+        SqliteConnectionFactory factory,
+        ICatalogRepository catalog,
+        ILogger<SqliteSaveRepository>? logger = null,
+        ILoggerFactory? loggerFactory = null)
     {
         _factory = factory ?? throw new ArgumentNullException(nameof(factory));
         _catalog = catalog ?? throw new ArgumentNullException(nameof(catalog));
+        _logger = logger ?? NullLogger<SqliteSaveRepository>.Instance;
+        _loggerFactory = loggerFactory;
     }
 
     // ------------------------------------------------------------------ Save
@@ -31,26 +42,44 @@ public sealed class SqliteSaveRepository : ISaveRepository
     {
         ArgumentNullException.ThrowIfNull(session);
 
+        var stopwatch = Stopwatch.StartNew();
         using var connection = _factory.CreateConnection();
         using var tx = connection.BeginTransaction();
 
-        var saveId = session.SessionId.ToString();
-        var player = session.Player;
+        try
+        {
+            var saveId = session.SessionId.ToString();
+            var player = session.Player;
 
-        UpsertGameSave(connection, tx, session, saveId);
-        var playerId = UpsertPlayer(connection, tx, player, saveId);
-        var cityId = UpsertCity(connection, tx, session.City, saveId);
+            UpsertGameSave(connection, tx, session, saveId);
+            var playerId = UpsertPlayer(connection, tx, player, saveId);
+            var cityId = UpsertCity(connection, tx, session.City, saveId);
 
-        ReplaceBuildings(connection, tx, session.City, cityId);
-        ReplaceInventory(connection, tx, player, playerId);
-        SaveSkills(connection, tx, player, playerId);
-        ReplaceQuests(connection, tx, player, playerId);
-        SaveAchievements(connection, tx, player, playerId);
-        UpsertStatistics(connection, tx, player, playerId);
-        ReplaceBattle(connection, tx, session, saveId);
-        ReplaceStocks(connection, tx, session, player, saveId, playerId);
+            ReplaceBuildings(connection, tx, session.City, cityId);
+            ReplaceInventory(connection, tx, player, playerId);
+            SaveSkills(connection, tx, player, playerId);
+            ReplaceQuests(connection, tx, player, playerId);
+            SaveAchievements(connection, tx, player, playerId);
+            UpsertStatistics(connection, tx, player, playerId);
+            ReplaceBattle(connection, tx, session, saveId);
+            ReplaceStocks(connection, tx, session, player, saveId, playerId);
 
-        tx.Commit();
+            tx.Commit();
+            stopwatch.Stop();
+
+            _logger.LogDebug(
+                "Persisted save {SaveId} for player {PlayerName} (State: {State}, Buildings: {BuildingCount}, Items: {ItemCount}, ActiveBattle: {HasActiveBattle}) in {ElapsedMs} ms",
+                session.SessionId, player.Name, session.CurrentState, session.City.GetBuildings().Count,
+                player.Inventory.GetItems().Count, session.ActiveBattle is not null, stopwatch.ElapsedMilliseconds);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(
+                ex,
+                "Failed to persist save {SaveId} for player {PlayerName}; transaction rolled back",
+                session.SessionId, session.Player.Name);
+            throw;
+        }
     }
 
     private static void UpsertGameSave(SqliteConnection c, SqliteTransaction tx, GameSession session, string saveId) =>
@@ -225,64 +254,100 @@ public sealed class SqliteSaveRepository : ISaveRepository
 
     public GameSession? Load(Guid saveId)
     {
-        using var connection = _factory.CreateConnection();
-        var id = saveId.ToString();
-
-        string? createdAt = null;
-        string? savedStateStr = null;
-
-        SqlHelper.Read(connection, "SELECT CreatedAt, CurrentState FROM GameSave WHERE SaveId = $id", r =>
+        var stopwatch = Stopwatch.StartNew();
+        try
         {
-            createdAt = r.GetStr("CreatedAt");
-            savedStateStr = r.GetStr("CurrentState");
-        }, ("$id", id));
+            using var connection = _factory.CreateConnection();
+            var id = saveId.ToString();
 
-        if (createdAt is null) return null;
+            string? createdAt = null;
+            string? savedStateStr = null;
 
-        // Довідкові дані. Кожен виклик повертає нові об'єкти, які нижче отримують стан збереження.
-        var items = _catalog.GetItems().ToDictionary(i => i.Id);
-        var skills = _catalog.GetSkills();
-        var quests = _catalog.GetQuests().ToDictionary(q => q.Id);
-        var buildingTypes = _catalog.GetBuildingTypes().ToDictionary(t => t.Id);
-        var enemies = _catalog.GetEnemies().ToDictionary(e => e.Id);
-        var stocks = _catalog.GetStocks();
+            SqlHelper.Read(connection, "SELECT CreatedAt, CurrentState FROM GameSave WHERE SaveId = $id", r =>
+            {
+                createdAt = r.GetStr("CreatedAt");
+                savedStateStr = r.GetStr("CurrentState");
+            }, ("$id", id));
 
-        Player? player = null;
-        long playerId = 0;
-        var skillPoints = 0;
-        SqlHelper.Read(connection, "SELECT * FROM Player WHERE SaveId = $id", r =>
-        {
-            playerId = r.GetLong("PlayerId");
-            skillPoints = r.GetInt("SkillPoints");
-            player = SaveMapper.ReadPlayer(r);
-        }, ("$id", id));
-        if (player is null)
-            throw new InvalidDataException("Збереження пошкоджене: відсутній запис гравця.");
+            if (createdAt is null)
+            {
+                _logger.LogWarning("Save {SaveId} not found in database", saveId);
+                return null;
+            }
 
-        LoadPlayerProgress(connection, player, playerId, skills, skillPoints, items, quests);
-        var market = LoadMarket(connection, id, stocks);
+            // Довідкові дані. Кожен виклик повертає нові об'єкти, які нижче отримують стан збереження.
+            var items = _catalog.GetItems().ToDictionary(i => i.Id);
+            var skills = _catalog.GetSkills();
+            var quests = _catalog.GetQuests().ToDictionary(q => q.Id);
+            var buildingTypes = _catalog.GetBuildingTypes().ToDictionary(t => t.Id);
+            var enemies = _catalog.GetEnemies().ToDictionary(e => e.Id);
+            var stocks = _catalog.GetStocks();
 
-        var dispatcher = new GameEventDispatcher();
-        var city = LoadCity(connection, player, dispatcher, market, id, buildingTypes);
-        var battle = LoadBattle(connection, player, dispatcher, id, enemies);
+            Player? player = null;
+            long playerId = 0;
+            var skillPoints = 0;
+            SqlHelper.Read(connection, "SELECT * FROM Player WHERE SaveId = $id", r =>
+            {
+                playerId = r.GetLong("PlayerId");
+                skillPoints = r.GetInt("SkillPoints");
+                player = SaveMapper.ReadPlayer(r);
+            }, ("$id", id));
+            if (player is null)
+            {
+                _logger.LogError("Save {SaveId} is corrupted: missing Player record", saveId);
+                throw new InvalidDataException("Збереження пошкоджене: відсутній запис гравця.");
+            }
 
-        // Відновлюємо реальний збережений стан, а якщо він відсутній — визначаємо за наявністю бою
-        var state = Enum.TryParse<GameState>(savedStateStr, out var parsedState)
-            ? parsedState
-            : (battle is null ? GameState.City : GameState.Battle);
+            LoadPlayerProgress(connection, saveId, player, playerId, skills, skillPoints, items, quests);
+            var market = LoadMarket(connection, saveId, id, stocks);
 
-        var session = new GameSession(saveId, SaveMapper.ParseDate(createdAt), state, player, city, dispatcher);
-        if (battle is not null)
-        {
-            battle.Restore(battle.TurnNumber, battle.IsPlayerTurn, battle.PlayerDefending, battle.EnemyDefending,
-                state is GameState.Victory or GameState.Defeat);
-            session.RestoreBattle(battle);
+            var dispatcher = new GameEventDispatcher(_loggerFactory?.CreateLogger<GameEventDispatcher>());
+            var city = LoadCity(connection, saveId, player, dispatcher, market, id, buildingTypes);
+            var battle = LoadBattle(connection, saveId, player, dispatcher, id, enemies);
+
+            // Відновлюємо реальний збережений стан, а якщо він відсутній — визначаємо за наявністю бою
+            GameState state;
+            if (Enum.TryParse<GameState>(savedStateStr, out var parsedState))
+            {
+                state = parsedState;
+            }
+            else
+            {
+                state = battle is null ? GameState.City : GameState.Battle;
+                _logger.LogWarning(
+                    "Unknown saved state '{SavedState}' for save {SaveId}; falling back to {FallbackState}",
+                    savedStateStr, saveId, state);
+            }
+
+            var session = new GameSession(
+                saveId, SaveMapper.ParseDate(createdAt), state, player, city, dispatcher,
+                _loggerFactory?.CreateLogger<GameSession>());
+            if (battle is not null)
+            {
+                battle.Restore(battle.TurnNumber, battle.IsPlayerTurn, battle.PlayerDefending, battle.EnemyDefending,
+                    state is GameState.Victory or GameState.Defeat);
+                session.RestoreBattle(battle);
+            }
+
+            stopwatch.Stop();
+            _logger.LogDebug(
+                "Loaded save {SaveId} for player {PlayerName} (State: {State}, Level: {Level}, Buildings: {BuildingCount}, ActiveBattle: {HasActiveBattle}) in {ElapsedMs} ms",
+                saveId, player.Name, state, player.Level, city.GetBuildings().Count, battle is not null, stopwatch.ElapsedMilliseconds);
+            return session;
         }
-        return session;
+        catch (InvalidDataException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to load save {SaveId}", saveId);
+            throw;
+        }
     }
 
     private void LoadPlayerProgress(
-        SqliteConnection connection, Player player, long playerId, IReadOnlyList<Skill> skills, int skillPoints,
+        SqliteConnection connection, Guid saveId, Player player, long playerId, IReadOnlyList<Skill> skills, int skillPoints,
         Dictionary<int, Item> items, Dictionary<int, Quest> quests)
     {
         var p = ("$p", (object?)playerId);
@@ -294,7 +359,13 @@ public sealed class SqliteSaveRepository : ISaveRepository
 
         SqlHelper.Read(connection, "SELECT ItemId, Quantity, ItemLevel, EquipmentSlot FROM InventoryItem WHERE PlayerId = $p", r =>
         {
-            if (!items.TryGetValue(r.GetInt("ItemId"), out var item)) return; // предмет прибрано з каталогу
+            var itemId = r.GetInt("ItemId");
+            if (!items.TryGetValue(itemId, out var item))
+            {
+                _logger.LogWarning("Skipped unknown catalog item {ItemId} while loading save {SaveId}", itemId, saveId);
+                return; // предмет прибрано з каталогу
+            }
+
             item.RestoreLevel(r.GetInt("ItemLevel"));
             player.Inventory.AddItem(item, r.GetInt("Quantity"));
             if (!r.IsDBNull(r.GetOrdinal("EquipmentSlot")))
@@ -303,14 +374,25 @@ public sealed class SqliteSaveRepository : ISaveRepository
                 if ((slot == "Weapon" && item is Weapon) || (slot == "Armor" && item is Armor))
                     player.EquipItem(item);
                 else
+                {
+                    _logger.LogError(
+                        "Save {SaveId} is corrupted: item {ItemId} ({ItemType}) does not match equipment slot {EquipmentSlot}",
+                        saveId, itemId, item.GetType().Name, slot);
                     throw new InvalidDataException("Збереження пошкоджене: тип спорядження не відповідає слоту.");
+                }
             }
         }, p);
 
         var restoredQuests = new List<Quest>();
         SqlHelper.Read(connection, "SELECT QuestId, Status, Progress FROM PlayerQuest WHERE PlayerId = $p", r =>
         {
-            if (!quests.TryGetValue(r.GetInt("QuestId"), out var quest)) return;
+            var questId = r.GetInt("QuestId");
+            if (!quests.TryGetValue(questId, out var quest))
+            {
+                _logger.LogWarning("Skipped unknown catalog quest {QuestId} while loading save {SaveId}", questId, saveId);
+                return;
+            }
+
             quest.Restore(r.GetEnum<QuestStatus>("Status"), r.GetInt("Progress"));
             restoredQuests.Add(quest);
         }, p);
@@ -319,8 +401,11 @@ public sealed class SqliteSaveRepository : ISaveRepository
         var achievements = _catalog.GetAchievements().ToDictionary(a => a.Id);
         SqlHelper.Read(connection, "SELECT AchievementId, UnlockedAt FROM PlayerAchievement WHERE PlayerId = $p", r =>
         {
-            if (achievements.TryGetValue(r.GetInt("AchievementId"), out var a))
+            var achievementId = r.GetInt("AchievementId");
+            if (achievements.TryGetValue(achievementId, out var a))
                 a.Restore(SaveMapper.ParseDate(r.GetStr("UnlockedAt")));
+            else
+                _logger.LogWarning("Skipped unknown catalog achievement {AchievementId} while loading save {SaveId}", achievementId, saveId);
         }, p);
         player.Achievements.Initialize(achievements.Values);
 
@@ -334,20 +419,23 @@ public sealed class SqliteSaveRepository : ISaveRepository
             player.StockHoldings[r.GetInt("StockId")] = r.GetInt("Quantity"), p);
     }
 
-    private static StockMarket LoadMarket(SqliteConnection connection, string saveId, IReadOnlyList<Stock> stocks)
+    private StockMarket LoadMarket(SqliteConnection connection, Guid saveId, string id, IReadOnlyList<Stock> stocks)
     {
         var byId = stocks.ToDictionary(s => s.Id);
         SqlHelper.Read(connection, "SELECT StockId, CurrentPrice FROM SaveStock WHERE SaveId = $save", r =>
         {
-            if (byId.TryGetValue(r.GetInt("StockId"), out var stock))
+            var stockId = r.GetInt("StockId");
+            if (byId.TryGetValue(stockId, out var stock))
                 stock.RestorePrice(SaveMapper.FromCents(r.GetLong("CurrentPrice")));
-        }, ("$save", saveId));
+            else
+                _logger.LogWarning("Skipped unknown catalog stock {StockId} while loading save {SaveId}", stockId, saveId);
+        }, ("$save", id));
         return new StockMarket(stocks);
     }
 
     private City LoadCity(
-        SqliteConnection connection, Player player, GameEventDispatcher dispatcher, StockMarket market,
-        string saveId, Dictionary<int, BuildingType> buildingTypes)
+        SqliteConnection connection, Guid saveId, Player player, GameEventDispatcher dispatcher, StockMarket market,
+        string id, Dictionary<int, BuildingType> buildingTypes)
     {
         City? city = null;
         long cityId = 0;
@@ -355,15 +443,24 @@ public sealed class SqliteSaveRepository : ISaveRepository
         {
             cityId = r.GetLong("CityId");
             city = new City(r.GetStr("Name"), player, dispatcher, r.GetInt("CityLevel"), market, new Shop(_catalog, dispatcher));
-        }, ("$save", saveId));
+        }, ("$save", id));
         if (city is null)
+        {
+            _logger.LogError("Save {SaveId} is corrupted: missing City record", saveId);
             throw new InvalidDataException("Збереження пошкоджене: відсутній запис міста.");
+        }
 
         var loadedCity = city;
         SqlHelper.Read(connection,
             "SELECT BuildingId, BuildingTypeId, Level, Status, SpentGold, SpentWood, SpentStone FROM CityBuilding WHERE CityId = $city ORDER BY rowid", r =>
             {
-                if (!buildingTypes.TryGetValue(r.GetInt("BuildingTypeId"), out var type)) return;
+                var buildingTypeId = r.GetInt("BuildingTypeId");
+                if (!buildingTypes.TryGetValue(buildingTypeId, out var type))
+                {
+                    _logger.LogWarning("Skipped unknown building type {BuildingTypeId} while loading save {SaveId}", buildingTypeId, saveId);
+                    return;
+                }
+
                 var building = BuildingFactory.Create(type);
                 building.Restore(Guid.Parse(r.GetStr("BuildingId")), r.GetInt("Level"), r.GetEnum<BuildingStatus>("Status"),
                     new ResourceAmounts(r.GetInt("SpentGold"), r.GetInt("SpentWood"), r.GetInt("SpentStone")));
@@ -373,19 +470,25 @@ public sealed class SqliteSaveRepository : ISaveRepository
         return loadedCity;
     }
 
-    private static Battle? LoadBattle(
-        SqliteConnection connection, Player player, GameEventDispatcher dispatcher, string saveId,
+    private Battle? LoadBattle(
+        SqliteConnection connection, Guid saveId, Player player, GameEventDispatcher dispatcher, string id,
         Dictionary<int, EnemyDefinition> enemies)
     {
         Battle? battle = null;
         SqlHelper.Read(connection,
             "SELECT EnemyId, EnemyHealth, TurnNumber, IsPlayerTurn, PlayerDefending, EnemyDefending FROM ActiveBattle WHERE SaveId = $save", r =>
             {
-                if (!enemies.TryGetValue(r.GetInt("EnemyId"), out var definition)) return;
+                var enemyId = r.GetInt("EnemyId");
+                if (!enemies.TryGetValue(enemyId, out var definition))
+                {
+                    _logger.LogWarning("Skipped unknown enemy definition {EnemyId} in active battle while loading save {SaveId}", enemyId, saveId);
+                    return;
+                }
+
                 battle = new Battle(player, definition.CreateEnemy(r.GetInt("EnemyHealth")), dispatcher);
                 battle.Restore(r.GetInt("TurnNumber"), r.GetInt("IsPlayerTurn") == 1,
                     r.GetInt("PlayerDefending") == 1, r.GetInt("EnemyDefending") == 1);
-            }, ("$save", saveId));
+            }, ("$save", id));
         return battle;
     }
 
@@ -394,15 +497,29 @@ public sealed class SqliteSaveRepository : ISaveRepository
     public IReadOnlyList<SaveSlotInfo> ListSaves()
     {
         using var connection = _factory.CreateConnection();
-        return SqlHelper.Query(connection,
+        var saves = SqlHelper.Query(connection,
             "SELECT SaveId, Name, UpdatedAt FROM GameSave ORDER BY UpdatedAt DESC",
             r => new SaveSlotInfo(Guid.Parse(r.GetStr("SaveId")), r.GetStr("Name"), SaveMapper.ParseDate(r.GetStr("UpdatedAt"))));
+        _logger.LogDebug("Listed {SaveCount} save slots from database", saves.Count);
+        return saves;
     }
 
     /// <summary>Видалення каскадне: разом зі збереженням зникає весь його стан.</summary>
     public void Delete(Guid saveId)
     {
-        using var connection = _factory.CreateConnection();
-        SqlHelper.Execute(connection, null, "DELETE FROM GameSave WHERE SaveId = $id", ("$id", saveId.ToString()));
+        try
+        {
+            using var connection = _factory.CreateConnection();
+            var deleted = SqlHelper.Execute(connection, null, "DELETE FROM GameSave WHERE SaveId = $id", ("$id", saveId.ToString()));
+            if (deleted == 0)
+                _logger.LogWarning("Attempted to delete save {SaveId}, but no matching record existed", saveId);
+            else
+                _logger.LogDebug("Deleted save {SaveId} from database", saveId);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to delete save {SaveId} from database", saveId);
+            throw;
+        }
     }
 }

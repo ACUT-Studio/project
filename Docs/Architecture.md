@@ -87,7 +87,8 @@ project/
 ├── acut/                          # WPF-застосунок (UI)
 │   ├── Views/                     # XAML-екрани
 │   ├── ViewModels/                # ViewModel для кожного екрана
-│   ├── Services/                  # NavigationService, DialogService
+│   ├── Services/                  # NavigationService, DialogService, AutoSaveService
+│   ├── Logging/                   # AppLogging (Serilog, глобальні обробники винятків)
 │   ├── Converters/                # XAML-конвертери
 │   ├── App.xaml
 │   └── App.xaml.cs                # composition root (DI)
@@ -118,6 +119,7 @@ project/
 | База даних | SQLite (файл `acut.db`) |
 | Доступ до даних | ADO.NET через провайдер `Microsoft.Data.Sqlite` (без ORM) |
 | Впровадження залежностей | `Microsoft.Extensions.DependencyInjection` |
+| Журналювання (етап 9) | `Microsoft.Extensions.Logging.Abstractions` (у `Core` та `Data`), Serilog (`Debug` + `File`) у `acut`, `Microsoft.Extensions.Diagnostics.Testing` (`FakeLogger<T>`) у `Acut.Tests` |
 | Тести (етап 7) | xUnit |
 | CI (етап 8) | GitHub Actions |
 
@@ -603,6 +605,7 @@ erDiagram
 | **Надійність і збереження даних** | Транзакційне збереження, зовнішні ключі та перевірки цілісності, збереження активного бою (`ActiveBattle`), автозбереження в ключових точках |
 | **Масштабованість і підтримка** | Каталог у БД, наслідування (`Character`, `Building`, `Item`), Strategy, подієва шина. Додавання нового контенту майже не змінює наявний код |
 | **Тестованість** | Core не залежить від WPF і SQLite. Data перевіряється інтеграційними тестами на SQLite у пам'яті |
+| **Діагностика та журналювання** | Конфігурація Serilog і глобальні обробники неперехоплених винятків зосереджені в `acut/Logging/AppLogging.cs` (денна ротація до 14 файлів по 10 МБ у `%LocalAppData%\AcutStudio\logs\acut-*.log`; рівень `Debug` у Debug-збірці, `Information` у Release). `Acut.Core` і `Acut.Data` працюють через `ILogger<T>` (за замовчуванням `NullLogger<T>.Instance`), без спаму на щосекундних тіках симуляції |
 
 ---
 

@@ -5,6 +5,8 @@ using Acut.Core.Domain.Characters;
 using Acut.Core.Domain.Items;
 using Acut.Core.Services;
 using acut.Services;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace acut.ViewModels;
 
@@ -13,12 +15,17 @@ public sealed class BattleViewModel : ViewModelBase
 {
     private readonly GameSession _session;
     private readonly NavigationService _navigation;
+    private readonly ILogger<BattleViewModel> _logger;
     private ItemStack? _selectedItem;
     private string _statusMessage = string.Empty;
 
-    public BattleViewModel(NavigationService navigation, SaveManager saves)
+    public BattleViewModel(
+        NavigationService navigation,
+        SaveManager saves,
+        ILogger<BattleViewModel>? logger = null)
     {
         _navigation = navigation;
+        _logger = logger ?? NullLogger<BattleViewModel>.Instance;
         _session = saves.Current ?? throw new InvalidOperationException("Гру не розпочато.");
         Battle = _session.ActiveBattle ?? throw new InvalidOperationException("Активного бою немає.");
         AttackCommand = ActionCommand(BattleAction.Attack);
@@ -59,7 +66,12 @@ public sealed class BattleViewModel : ViewModelBase
     private void Act(BattleAction action)
     {
         if (!Battle.CanExecutePlayerAction(action, SelectedItem?.Item) || _session.CurrentState != GameState.Battle) return;
-        Log.Insert(0, $"Хід {Battle.TurnNumber} · {Battle.ExecutePlayerAction(action, SelectedItem?.Item).Message}");
+        var turn = Battle.TurnNumber;
+        var result = Battle.ExecutePlayerAction(action, SelectedItem?.Item);
+        _logger.LogDebug(
+            "Battle turn {Turn}: player executed {Action} (Damage: {Damage}, Healed: {Healed}, EnemyHP: {EnemyHealth}/{EnemyMaxHealth})",
+            turn, action, result.Damage, result.HealedAmount, Battle.Enemy.Health, Battle.Enemy.MaxHealth);
+        Log.Insert(0, $"Хід {turn} · {result.Message}");
         ResolveEnemy();
         if (Battle.State == BattleState.Finished) Finish();
     }
@@ -67,7 +79,14 @@ public sealed class BattleViewModel : ViewModelBase
     private void ResolveEnemy()
     {
         if (Battle.State == BattleState.EnemyTurn)
-            Log.Insert(0, $"Хід {Battle.TurnNumber} · {Battle.ExecuteEnemyAction().Message}");
+        {
+            var turn = Battle.TurnNumber;
+            var result = Battle.ExecuteEnemyAction();
+            _logger.LogDebug(
+                "Battle turn {Turn}: enemy {EnemyName} executed {Action} (Damage: {Damage}, PlayerHP: {PlayerHealth}/{PlayerMaxHealth})",
+                turn, Battle.Enemy.Name, result.Action, result.Damage, Battle.Player.Health, Battle.Player.MaxHealth);
+            Log.Insert(0, $"Хід {turn} · {result.Message}");
+        }
         Refresh();
     }
 
@@ -80,6 +99,7 @@ public sealed class BattleViewModel : ViewModelBase
         }
         catch (Exception ex)
         {
+            _logger.LogError(ex, "Failed to finish and save battle in session {SessionId}", _session.SessionId);
             StatusMessage = $"Не вдалося зберегти результат: {ex.Message}. Натисніть «Результат», щоб повторити.";
             Refresh();
         }

@@ -2,6 +2,8 @@ using System.Collections.ObjectModel;
 using System.Windows.Input;
 using Acut.Core.Domain.Progress;
 using Acut.Core.Services;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace acut.ViewModels;
 
@@ -19,12 +21,14 @@ public sealed class ProgressViewModel : ViewModelBase
 {
     private readonly GameSession _session;
     private readonly Action _refreshCity;
+    private readonly ILogger<ProgressViewModel> _logger;
     private string _statusMessage = string.Empty;
 
-    public ProgressViewModel(GameSession session, Action refreshCity)
+    public ProgressViewModel(GameSession session, Action refreshCity, ILogger<ProgressViewModel>? logger = null)
     {
         _session = session;
         _refreshCity = refreshCity;
+        _logger = logger ?? NullLogger<ProgressViewModel>.Instance;
         LearnCommand = new RelayCommand(p => Learn(p as SkillRow), p => CanLearn(p as SkillRow));
         ClaimRewardCommand = new RelayCommand(p => Claim(p as QuestRow), p => CanClaim(p as QuestRow));
         Refresh();
@@ -47,8 +51,18 @@ public sealed class ProgressViewModel : ViewModelBase
     private void Learn(SkillRow? row)
     {
         if (!CanLearn(row)) return;
-        StatusMessage = _session.Player.SkillTree.Unlock(row!.Skill)
-            ? $"Вивчено: {row.Skill.Name}." : _session.Player.SkillTree.LastFailureReason ?? string.Empty;
+        if (_session.Player.SkillTree.Unlock(row!.Skill))
+        {
+            StatusMessage = $"Вивчено: {row.Skill.Name}.";
+            _logger.LogInformation(
+                "Unlocked skill {SkillName} (SkillId: {SkillId}, RemainingSkillPoints: {SkillPoints})",
+                row.Skill.Name, row.Skill.Id, SkillPoints);
+        }
+        else
+        {
+            StatusMessage = _session.Player.SkillTree.LastFailureReason ?? string.Empty;
+            _logger.LogDebug("Skill unlock rejected for {SkillName}: {Reason}", row.Skill.Name, StatusMessage);
+        }
         _refreshCity();
     }
 
@@ -57,6 +71,9 @@ public sealed class ProgressViewModel : ViewModelBase
         if (!CanClaim(row)) return;
         _session.Player.QuestLog.ClaimReward(row!.Quest, _session.Player);
         StatusMessage = $"Отримано нагороду: {row.Quest.Title}.";
+        _logger.LogInformation(
+            "Claimed reward for quest {QuestTitle} (QuestId: {QuestId}, Gold: {RewardGold}, XP: {RewardExperience})",
+            row.Quest.Title, row.Quest.Id, row.Quest.RewardGold, row.Quest.RewardExperience);
         _refreshCity();
     }
 

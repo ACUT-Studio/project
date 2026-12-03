@@ -1,5 +1,7 @@
 using Acut.Core.Services;
 using acut.Services;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace acut.ViewModels;
 
@@ -9,12 +11,17 @@ public sealed class VictoryViewModel : ViewModelBase
     private readonly GameSession _session;
     private readonly SaveManager _saves;
     private readonly NavigationService _navigation;
+    private readonly ILogger<VictoryViewModel> _logger;
     private string _statusMessage = string.Empty;
 
-    public VictoryViewModel(NavigationService navigation, SaveManager saves)
+    public VictoryViewModel(
+        NavigationService navigation,
+        SaveManager saves,
+        ILogger<VictoryViewModel>? logger = null)
     {
         _navigation = navigation;
         _saves = saves;
+        _logger = logger ?? NullLogger<VictoryViewModel>.Instance;
         _session = saves.Current ?? throw new InvalidOperationException("Гру не розпочато.");
         IsVictory = _session.CurrentState == GameState.Victory;
         if (_session.CurrentState is not (GameState.Victory or GameState.Defeat))
@@ -44,6 +51,10 @@ public sealed class VictoryViewModel : ViewModelBase
             _saves.AutoSave();
             _navigation.NavigateTo(GameState.City);
         }
-        catch (Exception ex) { StatusMessage = $"Не вдалося зберегти гру: {ex.Message}. Спробуйте ще раз."; }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to save session {SessionId} while returning to city", _session.SessionId);
+            StatusMessage = $"Не вдалося зберегти гру: {ex.Message}. Спробуйте ще раз.";
+        }
     }
 }
