@@ -3,6 +3,8 @@ using Acut.Core.Domain;
 using Acut.Core.Domain.Characters;
 using Acut.Core.Services;
 using acut.Services;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace acut.ViewModels;
 
@@ -14,6 +16,8 @@ public sealed class CharacterCreationViewModel : ViewModelBase
     private readonly SaveManager _saves;
     private readonly ICatalogRepository _catalog;
     private readonly DialogService _dialogs;
+    private readonly ILogger<CharacterCreationViewModel> _logger;
+    private readonly ILoggerFactory? _loggerFactory;
 
     private string _name = string.Empty;
     private string _hairStyle = "Short";
@@ -21,12 +25,19 @@ public sealed class CharacterCreationViewModel : ViewModelBase
     private string _outfit = "Traveler";
 
     public CharacterCreationViewModel(
-        NavigationService navigation, SaveManager saves, ICatalogRepository catalog, DialogService dialogs)
+        NavigationService navigation,
+        SaveManager saves,
+        ICatalogRepository catalog,
+        DialogService dialogs,
+        ILogger<CharacterCreationViewModel>? logger = null,
+        ILoggerFactory? loggerFactory = null)
     {
         _navigation = navigation;
         _saves = saves;
         _catalog = catalog;
         _dialogs = dialogs;
+        _logger = logger ?? NullLogger<CharacterCreationViewModel>.Instance;
+        _loggerFactory = loggerFactory;
 
         ConfirmCommand = new RelayCommand(Confirm, () => NameError is null);
         CancelCommand = new RelayCommand(() => _navigation.NavigateTo<MainMenuViewModel>());
@@ -75,17 +86,21 @@ public sealed class CharacterCreationViewModel : ViewModelBase
         if (NameError is not null) return;
         try
         {
-            var session = GameSession.StartNewGame(Name, PreviewAppearance, _catalog);
+            var dispatcher = new GameEventDispatcher(_loggerFactory?.CreateLogger<GameEventDispatcher>());
+            var session = GameSession.StartNewGame(
+                Name, PreviewAppearance, _catalog, dispatcher, _loggerFactory?.CreateLogger<GameSession>());
             _saves.Register(session);
             session.Save(); // перше збереження: «Створення персонажа підтверджено»
             _navigation.NavigateTo(session.CurrentState);
         }
         catch (GameRuleException ex)
         {
+            _logger.LogWarning("Character creation rejected: {Reason}", ex.Message);
             _dialogs.ShowError(ex.Message);
         }
         catch (Exception ex)
         {
+            _logger.LogError(ex, "Unexpected error while creating character {PlayerName}", Name);
             _dialogs.ShowError($"Не вдалося створити гру:\n{ex.Message}");
         }
     }

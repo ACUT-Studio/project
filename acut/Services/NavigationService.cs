@@ -1,6 +1,8 @@
 using Acut.Core.Services;
 using acut.ViewModels;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace acut.Services;
 
@@ -8,11 +10,13 @@ namespace acut.Services;
 public sealed class NavigationService : ViewModelBase
 {
     private readonly IServiceProvider _services;
+    private readonly ILogger<NavigationService> _logger;
     private ViewModelBase? _current;
 
-    public NavigationService(IServiceProvider services)
+    public NavigationService(IServiceProvider services, ILogger<NavigationService>? logger = null)
     {
         _services = services;
+        _logger = logger ?? NullLogger<NavigationService>.Instance;
     }
 
     public ViewModelBase? CurrentViewModel
@@ -24,6 +28,9 @@ public sealed class NavigationService : ViewModelBase
     public void NavigateTo<TViewModel>() where TViewModel : ViewModelBase
     {
         var previous = _current;
+        _logger.LogDebug(
+            "Navigating from {FromView} to {ToView}",
+            previous?.GetType().Name ?? "None", typeof(TViewModel).Name);
         CurrentViewModel = _services.GetRequiredService<TViewModel>();
         (previous as IDisposable)?.Dispose();
     }
@@ -40,7 +47,9 @@ public sealed class NavigationService : ViewModelBase
             case GameState.Victory:
             case GameState.Defeat: NavigateTo<VictoryViewModel>(); break;
             case GameState.Paused: NavigateTo<CityViewModel>(); break;
-            default: throw new ArgumentOutOfRangeException(nameof(state), state, null);
+            default:
+                _logger.LogError("Unsupported navigation target game state {GameState}", state);
+                throw new ArgumentOutOfRangeException(nameof(state), state, null);
         }
     }
 }

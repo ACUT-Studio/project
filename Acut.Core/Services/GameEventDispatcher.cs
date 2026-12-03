@@ -1,5 +1,7 @@
 using Acut.Core.Domain.Characters;
 using Acut.Core.Domain.Progress;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Acut.Core.Services;
 
@@ -7,6 +9,12 @@ namespace Acut.Core.Services;
 public sealed class GameEventDispatcher
 {
     private readonly List<Action<GameEvent>> _subscribers = new();
+    private readonly ILogger<GameEventDispatcher> _logger;
+
+    public GameEventDispatcher(ILogger<GameEventDispatcher>? logger = null)
+    {
+        _logger = logger ?? NullLogger<GameEventDispatcher>.Instance;
+    }
 
     public void Subscribe(Action<GameEvent> handler)
     {
@@ -18,8 +26,30 @@ public sealed class GameEventDispatcher
     public void Publish(GameEvent e)
     {
         ArgumentNullException.ThrowIfNull(e);
+
+        // GoldEarned виникає на кожному тіку міста, тому не засмічуємо журнал на рівні Debug і вище.
+        if (e.Type != GameEventType.GoldEarned)
+        {
+            _logger.LogDebug(
+                "Publishing game event {EventType} (Value: {EventValue}) to {SubscriberCount} subscribers",
+                e.Type, e.Value, _subscribers.Count);
+        }
+
         foreach (var handler in _subscribers.ToArray())
-            handler(e);
+        {
+            try
+            {
+                handler(e);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(
+                    ex,
+                    "Game event subscriber failed while handling {EventType} (Value: {EventValue})",
+                    e.Type, e.Value);
+                throw;
+            }
+        }
     }
 
     /// <summary>

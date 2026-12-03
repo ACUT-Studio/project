@@ -4,6 +4,8 @@ using Acut.Core.Domain.Items;
 using Acut.Core.Domain.Characters;
 using Acut.Core.Services;
 using acut.Services;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace acut.ViewModels;
 
@@ -18,13 +20,18 @@ public sealed class InventoryViewModel : ViewModelBase
 {
     private readonly GameSession _session;
     private readonly NavigationService _navigation;
+    private readonly ILogger<InventoryViewModel> _logger;
     private readonly bool _resumeOnBack;
     private string _statusMessage = string.Empty;
     private ItemStack? _selectedItem;
 
-    public InventoryViewModel(NavigationService navigation, SaveManager saves)
+    public InventoryViewModel(
+        NavigationService navigation,
+        SaveManager saves,
+        ILogger<InventoryViewModel>? logger = null)
     {
         _navigation = navigation;
+        _logger = logger ?? NullLogger<InventoryViewModel>.Instance;
         _session = saves.Current ?? throw new InvalidOperationException("Гру не розпочато.");
         _resumeOnBack = _session.CurrentState == GameState.City;
         if (_resumeOnBack) _session.ChangeState(GameState.Paused);
@@ -86,7 +93,11 @@ public sealed class InventoryViewModel : ViewModelBase
     private void Equip(Item? item)
     {
         if (!CanEquip(item)) return;
-        if (_session.Player.EquipItem(item!)) StatusMessage = $"Вдягнуто: {item!.Name}.";
+        if (_session.Player.EquipItem(item!))
+        {
+            StatusMessage = $"Вдягнуто: {item!.Name}.";
+            _logger.LogDebug("Equipped item {ItemName} (ItemId: {ItemId})", item.Name, item.Id);
+        }
         Refresh();
     }
 
@@ -96,6 +107,7 @@ public sealed class InventoryViewModel : ViewModelBase
         if (weapon) _session.Player.UnequipWeapon();
         else _session.Player.UnequipArmor();
         StatusMessage = weapon ? "Меч знято." : "Броню знято.";
+        _logger.LogDebug("Unequipped {Slot}", weapon ? "Weapon" : "Armor");
         Refresh();
     }
 

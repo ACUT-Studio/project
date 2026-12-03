@@ -9,6 +9,8 @@ using Acut.Core.Services;
 using acut.Services;
 using acut.ViewModels;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Acut.Ui.Tests.TestHelpers;
 
@@ -21,6 +23,8 @@ internal sealed class UiTestContext : IDisposable
         Saves = new SaveManager(SaveRepository);
 
         var services = new ServiceCollection();
+        services.AddSingleton<ILoggerFactory>(NullLoggerFactory.Instance);
+        services.AddSingleton(typeof(ILogger<>), typeof(Logger<>));
         services.AddSingleton<ICatalogRepository>(Catalog);
         services.AddSingleton<ISaveRepository>(SaveRepository);
         services.AddSingleton(Saves);

@@ -9,6 +9,8 @@ using Acut.Core.Domain.Characters;
 using Acut.Core.Domain.Combat;
 using Acut.Core.Services;
 using acut.Services;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace acut.ViewModels;
 
@@ -49,6 +51,7 @@ public sealed class CityViewModel : ViewModelBase, IDisposable
 {
     private readonly GameSession _session;
     private readonly NavigationService _navigation;
+    private readonly ILogger<CityViewModel> _logger;
     private readonly IReadOnlyList<BuildingType> _buildingTypes;
     private readonly DispatcherTimer _timer;
     private string _statusMessage = string.Empty;
@@ -81,14 +84,20 @@ public sealed class CityViewModel : ViewModelBase, IDisposable
         (330, 473, 178, 194,  1)  // 11
     ];
 
-    public CityViewModel(NavigationService navigation, SaveManager saves, ICatalogRepository catalog)
+    public CityViewModel(
+        NavigationService navigation,
+        SaveManager saves,
+        ICatalogRepository catalog,
+        ILogger<CityViewModel>? logger = null,
+        ILoggerFactory? loggerFactory = null)
     {
         _navigation = navigation;
+        _logger = logger ?? NullLogger<CityViewModel>.Instance;
         _session = saves.Current ?? throw new InvalidOperationException("Гру не розпочато.");
         _buildingTypes = catalog.GetBuildingTypes();
         _recipes = catalog.GetRecipes();
         Enemies = catalog.GetEnemies();
-        Progress = new ProgressViewModel(_session, Refresh);
+        Progress = new ProgressViewModel(_session, Refresh, loggerFactory?.CreateLogger<ProgressViewModel>());
         OpenProgressCommand = new RelayCommand(() => { Progress.Refresh(); IsProgressOpen = true; }, () => IsPlaying);
         CloseProgressCommand = new RelayCommand(() => IsProgressOpen = false);
 
@@ -279,23 +288,40 @@ public sealed class CityViewModel : ViewModelBase, IDisposable
         if (Buildings.Count >= MaxPlotSlots)
         {
             StatusMessage = "Усі 11 ділянок у місті вже зайняті.";
+            _logger.LogDebug("Build rejected for {BuildingName}: all {MaxPlots} plots occupied", option.Name, MaxPlotSlots);
             return;
         }
         try
         {
             var building = _session.City.BuildBuilding(option.Type);
             StatusMessage = $"Збудовано: {building.Name}.";
+            _logger.LogInformation(
+                "Built {BuildingName} (TypeId: {BuildingTypeId}) in {CityName}",
+                building.Name, building.TypeId, _session.City.Name);
         }
-        catch (GameRuleException ex) { StatusMessage = ex.Message; }
+        catch (GameRuleException ex)
+        {
+            StatusMessage = ex.Message;
+            _logger.LogDebug("Build rejected for {BuildingName}: {Reason}", option.Name, ex.Message);
+        }
         Refresh();
     }
 
     private void Upgrade(BuildingRow? row)
     {
         if (row is null || IsPaused || _disposed) return;
-        StatusMessage = _session.City.TryUpgradeBuilding(row.Building, out var reason)
-            ? $"Покращено: {row.Name}, рівень {row.Building.Level}."
-            : reason ?? "Не вдалося покращити будівлю.";
+        if (_session.City.TryUpgradeBuilding(row.Building, out var reason))
+        {
+            StatusMessage = $"Покращено: {row.Name}, рівень {row.Building.Level}.";
+            _logger.LogInformation(
+                "Upgraded {BuildingName} to level {Level} in {CityName}",
+                row.Name, row.Building.Level, _session.City.Name);
+        }
+        else
+        {
+            StatusMessage = reason ?? "Не вдалося покращити будівлю.";
+            _logger.LogDebug("Upgrade rejected for {BuildingName}: {Reason}", row.Name, StatusMessage);
+        }
         Refresh();
     }
 
@@ -306,8 +332,15 @@ public sealed class CityViewModel : ViewModelBase, IDisposable
         {
             var refund = _session.City.RemoveBuilding(row.Building);
             StatusMessage = $"Продано: {row.Name}. Повернуто: {ResourceDisplay.Format(refund)}.";
+            _logger.LogInformation(
+                "Removed {BuildingName} from {CityName} (Refund Gold: {Gold}, Wood: {Wood}, Stone: {Stone})",
+                row.Name, _session.City.Name, refund.Gold, refund.Wood, refund.Stone);
         }
-        catch (GameRuleException ex) { StatusMessage = ex.Message; }
+        catch (GameRuleException ex)
+        {
+            StatusMessage = ex.Message;
+            _logger.LogWarning("Failed to remove {BuildingName}: {Reason}", row.Name, ex.Message);
+        }
         Refresh();
     }
 
@@ -324,25 +357,55 @@ public sealed class CityViewModel : ViewModelBase, IDisposable
     private void Craft(CraftingOption? option)
     {
         if (option is null || IsPaused || !HasWorkshop) return;
-        StatusMessage = _session.City.Craft(option.Recipe) is { } result
-            ? $"Виготовлено: {result.Name}." : "Не вистачає інгредієнтів або місця в інвентарі.";
+        if (_session.City.Craft(option.Recipe) is { } result)
+        {
+            StatusMessage = $"Виготовлено: {result.Name}.";
+            _logger.LogInformation("Crafted {ItemName} using recipe {RecipeName}", result.Name, option.Name);
+        }
+        else
+        {
+            StatusMessage = "Не вистачає інгредієнтів або місця в інвентарі.";
+            _logger.LogDebug("Crafting rejected for recipe {RecipeName}", option.Name);
+        }
         Refresh();
     }
 
     private void BuyItem(Item? item)
     {
         if (item is null || IsPaused || !HasMarket) return;
-        StatusMessage = _session.City.Shop?.BuyItem(item, _session.Player) == true
-            ? $"Придбано: {item.Name}." : "Не вистачає золота або місця в інвентарі.";
+        if (_session.City.Shop?.BuyItem(item, _session.Player) == true)
+        {
+            StatusMessage = $"Придбано: {item.Name}.";
+            _logger.LogInformation("Purchased {ItemName} (ItemId: {ItemId}) for {Price} gold", item.Name, item.Id, item.Price);
+        }
+        else
+        {
+            StatusMessage = "Не вистачає золота або місця в інвентарі.";
+            _logger.LogDebug("Purchase rejected for {ItemName} (Price: {Price}, PlayerGold: {Gold})", item.Name, item.Price, _session.Player.Gold);
+        }
         Refresh();
     }
 
     private void TradeStock(StockRow? row, bool buy)
     {
         if (row is null || IsPaused || !HasMarket) return;
+        var operation = buy ? "buy" : "sell";
         var success = buy ? _session.City.Market.Buy(row.Stock, 1, _session.Player)
             : _session.City.Market.Sell(row.Stock, 1, _session.Player);
-        StatusMessage = success ? "Операцію з акціями виконано." : "Недостатньо золота або акцій.";
+        if (success)
+        {
+            StatusMessage = "Операцію з акціями виконано.";
+            _logger.LogInformation(
+                "Stock {Operation}: 1 share of {StockSymbol} at {Price}",
+                operation, row.Stock.Symbol, row.Stock.Price);
+        }
+        else
+        {
+            StatusMessage = "Недостатньо золота або акцій.";
+            _logger.LogDebug(
+                "Stock {Operation} rejected for {StockSymbol} at {Price}",
+                operation, row.Stock.Symbol, row.Stock.Price);
+        }
         Refresh();
     }
 
@@ -372,7 +435,11 @@ public sealed class CityViewModel : ViewModelBase, IDisposable
             _session.Save();
             StatusMessage = "Гру збережено.";
         }
-        catch (Exception ex) { StatusMessage = $"Помилка збереження: {ex.Message}"; }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Manual save failed for session {SessionId}", _session.SessionId);
+            StatusMessage = $"Помилка збереження: {ex.Message}";
+        }
     }
 
     private void ExitToMenu()
@@ -386,6 +453,7 @@ public sealed class CityViewModel : ViewModelBase, IDisposable
         }
         catch (Exception ex)
         {
+            _logger.LogError(ex, "Failed to save and exit to main menu from session {SessionId}", _session.SessionId);
             StatusMessage = $"Не вдалося вийти в меню: {ex.Message}";
         }
     }

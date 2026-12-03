@@ -4,6 +4,8 @@ using Acut.Core.Domain.Economy;
 using Acut.Core.Domain.Items;
 using Acut.Core.Domain.Progress;
 using Acut.Data.Mapping;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Acut.Data.Sqlite;
 
@@ -11,10 +13,12 @@ namespace Acut.Data.Sqlite;
 public sealed class SqliteCatalogRepository : ICatalogRepository
 {
     private readonly SqliteConnectionFactory _factory;
+    private readonly ILogger<SqliteCatalogRepository> _logger;
 
-    public SqliteCatalogRepository(SqliteConnectionFactory factory)
+    public SqliteCatalogRepository(SqliteConnectionFactory factory, ILogger<SqliteCatalogRepository>? logger = null)
     {
         _factory = factory ?? throw new ArgumentNullException(nameof(factory));
+        _logger = logger ?? NullLogger<SqliteCatalogRepository>.Instance;
     }
 
     public NewGameEconomy GetNewGameEconomy()
@@ -54,8 +58,15 @@ public sealed class SqliteCatalogRepository : ICatalogRepository
         return SqlHelper.Query(connection, "SELECT RecipeId, Name, ResultItemId FROM Recipe ORDER BY RecipeId", r =>
         {
             var id = r.GetInt("RecipeId");
-            var result = items[r.GetInt("ResultItemId")] as Potion
-                ?? throw new InvalidDataException($"Результат рецепта {id} має бути зіллям.");
+            var resultItemId = r.GetInt("ResultItemId");
+            if (items[resultItemId] is not Potion result)
+            {
+                _logger.LogError(
+                    "Invalid catalog recipe {RecipeId}: result item {ResultItemId} is not a Potion",
+                    id, resultItemId);
+                throw new InvalidDataException($"Результат рецепта {id} має бути зіллям.");
+            }
+
             return new Recipe(id, r.GetStr("Name"), result,
                 ingredients.TryGetValue(id, out var map) ? map : new Dictionary<Item, int>());
         });

@@ -1,6 +1,8 @@
 using System.Windows.Threading;
 using Acut.Core.Services;
 using acut.ViewModels;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace acut.Services;
 
@@ -8,12 +10,14 @@ namespace acut.Services;
 public sealed class AutoSaveService : ViewModelBase, IDisposable
 {
     private readonly SaveManager _saves;
+    private readonly ILogger<AutoSaveService> _logger;
     private readonly DispatcherTimer _timer;
     private string _statusMessage = string.Empty;
 
-    public AutoSaveService(SaveManager saves)
+    public AutoSaveService(SaveManager saves, ILogger<AutoSaveService>? logger = null)
     {
         _saves = saves;
+        _logger = logger ?? NullLogger<AutoSaveService>.Instance;
         _timer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(1) };
         _timer.Tick += OnTick;
         _timer.Start();
@@ -26,8 +30,17 @@ public sealed class AutoSaveService : ViewModelBase, IDisposable
     public void SaveIfPlaying()
     {
         if (_saves.Current?.CurrentState is not (GameState.City or GameState.Battle)) return;
-        try { _saves.AutoSave(); StatusMessage = string.Empty; }
-        catch (Exception ex) { StatusMessage = $"Помилка автозбереження: {ex.Message}"; }
+        try
+        {
+            _saves.AutoSave();
+            StatusMessage = string.Empty;
+            _logger.LogDebug("Periodic autosave completed for session {SessionId}", _saves.Current.SessionId);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Periodic autosave failed for session {SessionId}", _saves.Current?.SessionId);
+            StatusMessage = $"Помилка автозбереження: {ex.Message}";
+        }
     }
 
     public void Dispose()
