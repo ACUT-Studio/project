@@ -23,12 +23,12 @@ public partial class BattleView : UserControl
 
         // Безпечно підвантажуємо фон бою з будь-якої з можливих папок
         BattleBackgroundImage.Source = LoadSingleImage(
-            "pack://application:,,,/Assets/Battle/battle-background.png",
-            "pack://application:,,,/Assets/City/battle-background.png",
-            "pack://application:,,,/Assets/battle-background.png");
+            "pack://application:,,,/acut;component/Assets/Battle/battle-background.png",
+            "pack://application:,,,/acut;component/Assets/City/battle-background.png",
+            "pack://application:,,,/acut;component/Assets/battle-background.png");
 
         // Завантажуємо 3-кадровий спрайт-шит ворога
-        _enemyAttackFrames = LoadSpriteSheet("pack://application:,,,/Assets/Enemies/Sprite-0001-sheet.png", 3);
+        _enemyAttackFrames = LoadSpriteSheet("pack://application:,,,/acut;component/Assets/Enemies/Sprite-0001-sheet.png", 3);
         if (_enemyAttackFrames is not null)
         {
             EnemyPortraitImage.Source = _enemyAttackFrames[0];
@@ -73,7 +73,7 @@ public partial class BattleView : UserControl
         if (_playerFramesCache.TryGetValue(fileName, out var cachedFrames))
             return cachedFrames;
 
-        var loaded = LoadSpriteSheet($"pack://application:,,,/Assets/Characters/{fileName}", 3);
+        var loaded = LoadSpriteSheet($"pack://application:,,,/acut;component/Assets/Characters/{fileName}", 3);
         if (loaded is not null)
         {
             _playerFramesCache[fileName] = loaded;
