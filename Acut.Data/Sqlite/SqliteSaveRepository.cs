@@ -305,19 +305,15 @@ public sealed class SqliteSaveRepository : ISaveRepository
             var city = LoadCity(connection, saveId, player, dispatcher, market, id, buildingTypes);
             var battle = LoadBattle(connection, saveId, player, dispatcher, id, enemies);
 
-            // Відновлюємо реальний збережений стан, а якщо він відсутній — визначаємо за наявністю бою
-            GameState state;
-            if (Enum.TryParse<GameState>(savedStateStr, out var parsedState))
-            {
-                state = parsedState;
-            }
-            else
-            {
-                state = battle is null ? GameState.City : GameState.Battle;
-                _logger.LogWarning(
-                    "Unknown saved state '{SavedState}' for save {SaveId}; falling back to {FallbackState}",
-                    savedStateStr, saveId, state);
-            }
+            if (!Enum.TryParse<GameState>(savedStateStr, out var state) || !Enum.IsDefined(state) ||
+                state is GameState.MainMenu or GameState.CharacterCreation)
+                throw new InvalidDataException("Збереження пошкоджене: невідомий стан гри.");
+            var needsBattle = state is GameState.Battle or GameState.Victory or GameState.Defeat;
+            if (needsBattle != (battle is not null))
+                throw new InvalidDataException("Збереження пошкоджене: стан гри не відповідає активному бою.");
+            if (state == GameState.Victory && (battle!.Enemy.IsAlive || !player.IsAlive) ||
+                state == GameState.Defeat && (!battle!.Enemy.IsAlive || !player.IsAlive))
+                throw new InvalidDataException("Збереження пошкоджене: некоректний результат бою.");
 
             var session = new GameSession(
                 saveId, SaveMapper.ParseDate(createdAt), state, player, city, dispatcher,
@@ -335,9 +331,15 @@ public sealed class SqliteSaveRepository : ISaveRepository
                 saveId, player.Name, state, player.Level, city.GetBuildings().Count, battle is not null, stopwatch.ElapsedMilliseconds);
             return session;
         }
-        catch (InvalidDataException)
+        catch (InvalidDataException ex)
         {
+            _logger.LogError(ex, "Пошкоджене збереження {SaveId}", saveId);
             throw;
+        }
+        catch (Exception ex) when (ex is FormatException or ArgumentException or OverflowException or InvalidCastException)
+        {
+            _logger.LogError(ex, "Некоректні дані збереження {SaveId}", saveId);
+            throw new InvalidDataException("Збереження містить некоректні дані.", ex);
         }
         catch (Exception ex)
         {

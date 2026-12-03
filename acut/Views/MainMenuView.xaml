@@ -17,6 +17,8 @@
                     <Button Content="НОВА ГРА" Command="{Binding NewGameCommand}" Style="{StaticResource MainMenuAction}" />
                     <Button Content="НАЛАШТУВАННЯ" Command="{Binding SettingsCommand}" Style="{StaticResource MainMenuAction}" />
                     <Button Content="ВИХІД" Command="{Binding ExitCommand}" Style="{StaticResource MainMenuAction}" />
+                    <TextBlock Text="{Binding StatusMessage}" Style="{StaticResource MenuErrorMessage}" AutomationProperties.LiveSetting="Polite" />
+                    <Button Content="ОНОВИТИ ЗБЕРЕЖЕННЯ" Command="{Binding RefreshSavesCommand}" Style="{StaticResource MainMenuAction}" />
                 </StackPanel>
             </Grid>
         </Viewbox>

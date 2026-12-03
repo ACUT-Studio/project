@@ -18,6 +18,10 @@ public sealed class Player : Character
         : base(name, maxHealth, health, attackPower, defense)
     {
         ArgumentNullException.ThrowIfNull(appearance);
+        if (Services.GameSession.GetPlayerNameError(name) is string nameError)
+            throw new ArgumentException(nameError, nameof(name));
+        if (appearance.GetValidationError() is string appearanceError)
+            throw new ArgumentException(appearanceError, nameof(appearance));
         ArgumentOutOfRangeException.ThrowIfLessThan(level, 1);
         ArgumentOutOfRangeException.ThrowIfNegative(experience);
         ArgumentOutOfRangeException.ThrowIfNegative(gold);

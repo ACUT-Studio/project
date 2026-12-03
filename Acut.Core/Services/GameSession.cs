@@ -33,6 +33,8 @@ public sealed class GameSession
         ILogger<GameSession>? logger = null)
     {
         SessionId = sessionId;
+        if (sessionId == Guid.Empty) throw new ArgumentException("Ідентифікатор сесії порожній.", nameof(sessionId));
+        if (!Enum.IsDefined(state)) throw new ArgumentOutOfRangeException(nameof(state));
         StartedAt = startedAt;
         CurrentState = state;
         Player = player ?? throw new ArgumentNullException(nameof(player));
@@ -60,7 +62,7 @@ public sealed class GameSession
         ArgumentNullException.ThrowIfNull(catalog);
         var sessionLogger = logger ?? NullLogger<GameSession>.Instance;
 
-        var error = GetPlayerNameError(playerName);
+        var error = GetPlayerNameError(playerName) ?? appearance?.GetValidationError();
         if (error is not null)
         {
             sessionLogger.LogWarning("Rejected new game creation due to invalid player name: {Reason}", error);
@@ -99,6 +101,7 @@ public sealed class GameSession
     /// <summary>Спільна перевірка імені для створення гри та інтерфейсу.</summary>
     public static string? GetPlayerNameError(string? playerName)
     {
+        if (playerName?.Any(char.IsControl) == true) return "Ім'я не може містити керівні символи.";
         var name = playerName?.Trim() ?? string.Empty;
         if (name.Length == 0) return "Введіть ім'я персонажа.";
         if (name.Length > GameConfig.MaxPlayerNameLength)
@@ -207,6 +210,7 @@ public sealed class GameSession
     /// <summary>Тік симуляції. Працює лише в місті; у стані «Пауза» таймер не діє.</summary>
     public void Tick(TimeSpan elapsed)
     {
+        ArgumentOutOfRangeException.ThrowIfLessThan(elapsed, TimeSpan.Zero);
         if (CurrentState != GameState.City) return;
         City.Tick();
         Player.Statistics.AddPlayTime(elapsed);
