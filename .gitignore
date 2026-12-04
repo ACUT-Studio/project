@@ -10,6 +10,18 @@
 *.userosscache
 *.sln.docstates
 *.env
+.env.*
+appsettings.local.json
+appsettings.*.local.json
+*.db-wal
+*.db-shm
+*.db
+*.db-journal
+*.sqlite
+*.sqlite3
+*.pfx
+*.p12
+*.key
 
 # User-specific files (MonoDevelop/Xamarin Studio)
 *.userprefs
