@@ -100,7 +100,7 @@ public sealed class BattleViewModel : ViewModelBase
         catch (Exception ex)
         {
             _logger.LogError(ex, "Failed to finish and save battle in session {SessionId}", _session.SessionId);
-            StatusMessage = $"Не вдалося зберегти результат: {ex.Message}. Натисніть «Результат», щоб повторити.";
+            StatusMessage = $"Не вдалося зберегти результат: {ErrorMessages.Describe(ex)} Натисніть «Результат», щоб повторити.";
             Refresh();
         }
     }

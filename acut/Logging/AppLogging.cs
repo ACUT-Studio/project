@@ -2,6 +2,7 @@
 using System.IO;
 using System.Threading.Tasks;
 using System.Windows;
+using acut.Services;
 using Microsoft.Extensions.Logging;
 using Serilog;
 using Serilog.Events;
@@ -17,7 +18,13 @@ public static class AppLogging
 
     public static ILoggerFactory CreateLoggerFactory()
     {
-        Directory.CreateDirectory(LogDirectory);
+        var fileLoggingAvailable = true;
+        try { Directory.CreateDirectory(LogDirectory); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            fileLoggingAvailable = false;
+            System.Diagnostics.Debug.WriteLine(ex);
+        }
 
         var minLevel =
 #if DEBUG
@@ -26,19 +33,20 @@ public static class AppLogging
             LogEventLevel.Information;
 #endif
 
-        Log.Logger = new LoggerConfiguration()
+        var configuration = new LoggerConfiguration()
             .MinimumLevel.Is(minLevel)
             .Enrich.FromLogContext()
             .WriteTo.Debug(
-                outputTemplate: "[{Timestamp:HH:mm:ss} {Level:u3}] {SourceContext}: {Message:lj}{NewLine}{Exception}")
-            .WriteTo.File(
+                outputTemplate: "[{Timestamp:HH:mm:ss} {Level:u3}] {SourceContext}: {Message:lj}{NewLine}{Exception}");
+        if (fileLoggingAvailable)
+            configuration.WriteTo.File(
                 path: Path.Combine(LogDirectory, "acut-.log"),
                 rollingInterval: RollingInterval.Day,
                 retainedFileCountLimit: 14,
                 fileSizeLimitBytes: 10 * 1024 * 1024,
                 rollOnFileSizeLimit: true,
-                outputTemplate: "{Timestamp:yyyy-MM-dd HH:mm:ss.fff} [{Level:u3}] [{SourceContext}] {Message:lj}{NewLine}{Exception}")
-            .CreateLogger();
+                outputTemplate: "{Timestamp:yyyy-MM-dd HH:mm:ss.fff} [{Level:u3}] [{SourceContext}] {Message:lj}{NewLine}{Exception}");
+        Log.Logger = configuration.CreateLogger();
 
         return LoggerFactory.Create(builder =>
         {
@@ -52,7 +60,10 @@ public static class AppLogging
         app.DispatcherUnhandledException += (_, args) =>
         {
             Log.Fatal(args.Exception, "Unhandled UI dispatcher exception");
-            Log.CloseAndFlush();
+            MessageBox.Show(ErrorMessages.Describe(args.Exception), "AcutStudio", MessageBoxButton.OK, MessageBoxImage.Error);
+            args.Handled = true;
+            // Невідомий збій міг залишити частково змінений стан; не продовжуємо симуляцію.
+            if (!ErrorMessages.IsRecoverable(args.Exception)) app.Shutdown(-1);
         };
 
         AppDomain.CurrentDomain.UnhandledException += (_, args) =>
@@ -66,12 +77,18 @@ public static class AppLogging
             }
 
             Log.CloseAndFlush();
+            MessageBox.Show("Критична помилка. Гру буде закрито. Подробиці записано в журнал.",
+                "AcutStudio", MessageBoxButton.OK, MessageBoxImage.Error);
         };
 
         TaskScheduler.UnobservedTaskException += (_, args) =>
         {
             Log.Error(args.Exception, "Unobserved task exception");
             args.SetObserved();
+            if (!app.Dispatcher.HasShutdownStarted)
+                app.Dispatcher.BeginInvoke(new Action(() => MessageBox.Show(
+                    "Не вдалося завершити фонову операцію. Спробуйте ще раз. Подробиці записано в журнал.",
+                    "AcutStudio", MessageBoxButton.OK, MessageBoxImage.Warning)));
         };
     }
 

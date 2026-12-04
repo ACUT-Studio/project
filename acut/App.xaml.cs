@@ -47,7 +47,7 @@ public partial class App : Application
         catch (Exception ex)
         {
             logger?.LogCritical(ex, "Failed to start AcutStudio");
-            MessageBox.Show($"Не вдалося запустити гру:\n{ex.Message}", "AcutStudio",
+            MessageBox.Show($"Не вдалося запустити гру.\n{ErrorMessages.Describe(ex)}", "AcutStudio",
                 MessageBoxButton.OK, MessageBoxImage.Error);
             Shutdown(-1);
         }

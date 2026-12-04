@@ -39,7 +39,7 @@ public sealed class CharacterCreationViewModel : ViewModelBase
         _logger = logger ?? NullLogger<CharacterCreationViewModel>.Instance;
         _loggerFactory = loggerFactory;
 
-        ConfirmCommand = new RelayCommand(Confirm, () => NameError is null);
+        ConfirmCommand = new RelayCommand(Confirm, () => NameError is null && AppearanceError is null);
         CancelCommand = new RelayCommand(() => _navigation.NavigateTo<MainMenuViewModel>());
     }
 
@@ -62,20 +62,28 @@ public sealed class CharacterCreationViewModel : ViewModelBase
     }
     public string? NameError => GameSession.GetPlayerNameError(Name);
     public AppearanceSettings PreviewAppearance => new(HairStyle, SkinColor, Outfit);
+    public string? AppearanceError => PreviewAppearance.GetValidationError();
+
+    private void RefreshAppearance()
+    {
+        OnPropertyChanged(nameof(PreviewAppearance));
+        OnPropertyChanged(nameof(AppearanceError));
+        System.Windows.Input.CommandManager.InvalidateRequerySuggested();
+    }
     public string HairStyle
     {
         get => _hairStyle;
-        set { if (SetProperty(ref _hairStyle, value)) OnPropertyChanged(nameof(PreviewAppearance)); }
+        set { if (SetProperty(ref _hairStyle, value)) RefreshAppearance(); }
     }
     public string SkinColor
     {
         get => _skinColor;
-        set { if (SetProperty(ref _skinColor, value)) OnPropertyChanged(nameof(PreviewAppearance)); }
+        set { if (SetProperty(ref _skinColor, value)) RefreshAppearance(); }
     }
     public string Outfit
     {
         get => _outfit;
-        set { if (SetProperty(ref _outfit, value)) OnPropertyChanged(nameof(PreviewAppearance)); }
+        set { if (SetProperty(ref _outfit, value)) RefreshAppearance(); }
     }
 
     public RelayCommand ConfirmCommand { get; }
@@ -83,7 +91,7 @@ public sealed class CharacterCreationViewModel : ViewModelBase
 
     private void Confirm()
     {
-        if (NameError is not null) return;
+        if (NameError is not null || AppearanceError is not null) return;
         try
         {
             var dispatcher = new GameEventDispatcher(_loggerFactory?.CreateLogger<GameEventDispatcher>());
@@ -101,7 +109,7 @@ public sealed class CharacterCreationViewModel : ViewModelBase
         catch (Exception ex)
         {
             _logger.LogError(ex, "Unexpected error while creating character {PlayerName}", Name);
-            _dialogs.ShowError($"Не вдалося створити гру:\n{ex.Message}");
+            _dialogs.ShowError(ErrorMessages.Describe(ex));
         }
     }
 }

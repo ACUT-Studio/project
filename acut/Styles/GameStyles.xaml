@@ -2,6 +2,17 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:conv="clr-namespace:acut.Converters">
     <BooleanToVisibilityConverter x:Key="BooleanToVisibility" />
+    <Style x:Key="MenuErrorMessage" TargetType="TextBlock">
+        <Setter Property="Foreground" Value="#FFE6B7" />
+        <Setter Property="Background" Value="#CC252D2A" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+        <Setter Property="Padding" Value="8" />
+        <Style.Triggers>
+            <Trigger Property="Text" Value="">
+                <Setter Property="Visibility" Value="Collapsed" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
     <SolidColorBrush x:Key="LobbyBackground" Color="#454545" />
     <SolidColorBrush x:Key="LobbyPanel" Color="#F6F3E9" />
     <Style x:Key="MenuButton" TargetType="Button">

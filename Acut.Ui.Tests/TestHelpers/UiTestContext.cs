@@ -87,6 +87,8 @@ internal sealed class UiMemorySaveRepository : ISaveRepository
     private readonly Dictionary<Guid, GameSession> _storage = new();
 
     public bool ThrowOnSave { get; set; }
+    public bool ThrowOnList { get; set; }
+    public bool ThrowOnLoad { get; set; }
     public int SaveCalls { get; private set; }
 
     public void Save(GameSession session)
@@ -97,10 +99,12 @@ internal sealed class UiMemorySaveRepository : ISaveRepository
         _storage[session.SessionId] = session;
     }
 
-    public GameSession? Load(Guid saveId) => _storage.GetValueOrDefault(saveId);
+    public GameSession? Load(Guid saveId) => ThrowOnLoad
+        ? throw new System.IO.InvalidDataException("Технічні подробиці пошкодженого запису")
+        : _storage.GetValueOrDefault(saveId);
 
     public IReadOnlyList<SaveSlotInfo> ListSaves() =>
-        _storage.Values
+        ThrowOnList ? throw new System.IO.IOException("Технічний шлях до файлу") : _storage.Values
             .Select(s => new SaveSlotInfo(s.SessionId, s.Player.Name, DateTime.UtcNow))
             .ToList();
 

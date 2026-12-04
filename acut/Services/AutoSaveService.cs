@@ -39,7 +39,7 @@ public sealed class AutoSaveService : ViewModelBase, IDisposable
         catch (Exception ex)
         {
             _logger.LogError(ex, "Periodic autosave failed for session {SessionId}", _saves.Current?.SessionId);
-            StatusMessage = $"Помилка автозбереження: {ex.Message}";
+            StatusMessage = $"Помилка автозбереження: {ErrorMessages.Describe(ex)}";
         }
     }
 

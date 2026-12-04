@@ -54,7 +54,7 @@ public sealed class VictoryViewModel : ViewModelBase
         catch (Exception ex)
         {
             _logger.LogError(ex, "Failed to save session {SessionId} while returning to city", _session.SessionId);
-            StatusMessage = $"Не вдалося зберегти гру: {ex.Message}. Спробуйте ще раз.";
+            StatusMessage = $"Не вдалося зберегти гру: {ErrorMessages.Describe(ex)} Спробуйте ще раз.";
         }
     }
 }

@@ -24,6 +24,7 @@
                 <TextBlock Text="Одяг" Style="{StaticResource AppearanceLabel}" />
                 <ComboBox x:Name="OutfitChoice" ItemsSource="{Binding Outfits}" SelectedValue="{Binding Outfit}"
                           Style="{StaticResource AppearanceChoice}" AutomationProperties.Name="Одяг" />
+                <TextBlock Text="{Binding AppearanceError}" Style="{StaticResource ValidationMessage}" AutomationProperties.LiveSetting="Polite" />
                 <Button Content="Почати гру" Command="{Binding ConfirmCommand}" Style="{StaticResource LobbyButton}" IsDefault="True" />
                 <Button Content="Скасувати" Command="{Binding CancelCommand}" Style="{StaticResource LobbyButton}" />
                 </StackPanel>

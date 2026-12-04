@@ -438,7 +438,7 @@ public sealed class CityViewModel : ViewModelBase, IDisposable
         catch (Exception ex)
         {
             _logger.LogError(ex, "Manual save failed for session {SessionId}", _session.SessionId);
-            StatusMessage = $"Помилка збереження: {ex.Message}";
+            StatusMessage = $"Помилка збереження: {ErrorMessages.Describe(ex)}";
         }
     }
 
@@ -454,7 +454,7 @@ public sealed class CityViewModel : ViewModelBase, IDisposable
         catch (Exception ex)
         {
             _logger.LogError(ex, "Failed to save and exit to main menu from session {SessionId}", _session.SessionId);
-            StatusMessage = $"Не вдалося вийти в меню: {ex.Message}";
+            StatusMessage = $"Не вдалося вийти в меню: {ErrorMessages.Describe(ex)}";
         }
     }
 
