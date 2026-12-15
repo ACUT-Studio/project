@@ -45,12 +45,14 @@ public sealed class AutoSaveService : ViewModelBase, IDisposable
         if (settings.AutoSaveIntervalMinutes <= 0)
         {
             _timer.Stop();
+            _logger.LogInformation("Periodic autosave disabled by settings");
             return;
         }
 
         _timer.Interval = TimeSpan.FromMinutes(settings.AutoSaveIntervalMinutes);
         if (!_timer.IsEnabled)
             _timer.Start();
+        _logger.LogInformation("Periodic autosave interval set to {IntervalMinutes} min", settings.AutoSaveIntervalMinutes);
     }
 
     private void OnTick(object? sender, EventArgs e) => SaveIfPlaying();

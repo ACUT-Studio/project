@@ -309,6 +309,68 @@ public sealed class SettingsTests
         Assert.Equal(0.50, player.Volume, precision: 3);
     });
 
+    [Fact]
+    public void SettingsAndAudioServices_LogExpectedLevelsOnSaveCorruptMissingAndIntervalChanges() => StaTestRunner.Run(() =>
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"acut-log-settings-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var corruptPath = Path.Combine(tempDir, "settings.json");
+            File.WriteAllText(corruptPath, "{ invalid json");
+
+            var settingsLogger = new TestLogger<SettingsService>();
+            var settingsService = new SettingsService(corruptPath, settingsLogger);
+            Assert.Contains(settingsLogger.Entries, e => e.Level == Microsoft.Extensions.Logging.LogLevel.Warning);
+
+            settingsService.Save(GameSettings.Default with { MasterVolume = 70 });
+            Assert.Contains(settingsLogger.Entries, e =>
+                e.Level == Microsoft.Extensions.Logging.LogLevel.Information && e.Message.Contains("Saved game settings"));
+
+            // Помилка запису (шлях вказує на існуючу папку) -> Error у журналі та прокидання винятку
+            var brokenService = new SettingsService(tempDir, settingsLogger);
+            Assert.ThrowsAny<Exception>(() => brokenService.Save(GameSettings.Default));
+            Assert.Contains(settingsLogger.Entries, e =>
+                e.Level == Microsoft.Extensions.Logging.LogLevel.Error && e.Message.Contains("Failed to save game settings"));
+
+            // AudioService логує Warning при відсутньому файлі та Debug при застосуванні налаштувань
+            using var ctx = new UiTestContext();
+            var audioLogger = new TestLogger<AudioService>();
+            var fakePlayer = new FakeMusicPlayer();
+            using var audio = new AudioService(ctx.Navigation, settingsService, audioLogger, fakePlayer, audioDirectory: tempDir);
+            audio.PlayTrack(MusicTrack.Lobby);
+            Assert.Contains(audioLogger.Entries, e =>
+                e.Level == Microsoft.Extensions.Logging.LogLevel.Warning && e.Message.Contains("not found"));
+            Assert.Contains(audioLogger.Entries, e =>
+                e.Level == Microsoft.Extensions.Logging.LogLevel.Debug && e.Message.Contains("Applied audio settings"));
+
+            // AutoSaveService логує Information при зміні інтервалу
+            var autoSaveLogger = new TestLogger<AutoSaveService>();
+            using var autoSave = new AutoSaveService(ctx.Saves, settingsService, autoSaveLogger);
+            settingsService.Save(GameSettings.Default with { AutoSaveIntervalMinutes = 0 });
+            Assert.Contains(autoSaveLogger.Entries, e =>
+                e.Level == Microsoft.Extensions.Logging.LogLevel.Information && e.Message.Contains("disabled"));
+        }
+        finally
+        {
+            try { Directory.Delete(tempDir, recursive: true); } catch { /* ignore cleanup */ }
+        }
+    });
+
+    private sealed class TestLogger<T> : Microsoft.Extensions.Logging.ILogger<T>
+    {
+        public List<(Microsoft.Extensions.Logging.LogLevel Level, string Message, Exception? Exception)> Entries { get; } = new();
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel logLevel) => true;
+        public void Log<TState>(
+            Microsoft.Extensions.Logging.LogLevel logLevel,
+            Microsoft.Extensions.Logging.EventId eventId,
+            TState state,
+            Exception? exception,
+            Func<TState, Exception?, string> formatter) =>
+            Entries.Add((logLevel, formatter(state, exception), exception));
+    }
+
     private sealed class FakeMusicPlayer : IMusicPlayer
     {
         public double Volume { get; set; }

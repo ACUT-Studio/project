@@ -61,8 +61,9 @@ public sealed class SettingsService
                 File.WriteAllText(tempPath, json);
                 File.Move(tempPath, _filePath, overwrite: true);
             }
-            catch
+            catch (Exception ex)
             {
+                _logger.LogError(ex, "Failed to save game settings to {SettingsPath}", _filePath);
                 try { if (File.Exists(tempPath)) File.Delete(tempPath); } catch { /* ignore cleanup error */ }
                 throw;
             }
@@ -87,7 +88,9 @@ public sealed class SettingsService
         {
             var json = File.ReadAllText(_filePath);
             var loaded = JsonSerializer.Deserialize<GameSettings>(json, JsonOptions);
-            return (loaded ?? GameSettings.Default).Sanitize();
+            var sanitized = (loaded ?? GameSettings.Default).Sanitize();
+            _logger.LogDebug("Loaded game settings from {SettingsPath}", _filePath);
+            return sanitized;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or NotSupportedException)
         {

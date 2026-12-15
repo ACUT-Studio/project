@@ -202,6 +202,9 @@ public sealed class AudioService : IDisposable
     {
         ArgumentNullException.ThrowIfNull(settings);
         PreviewVolume(settings.IsMuted, settings.MasterVolume, settings.MusicVolume, settings.EffectsVolume);
+        _logger.LogDebug(
+            "Applied audio settings (Muted: {IsMuted}, MasterVolume: {MasterVolume}, MusicVolume: {MusicVolume}, EffectsVolume: {EffectsVolume})",
+            settings.IsMuted, settings.MasterVolume, settings.MusicVolume, settings.EffectsVolume);
     }
 
     /// <summary>Миттєво застосовує гучність для попереднього прослуховування в налаштуваннях.</summary>

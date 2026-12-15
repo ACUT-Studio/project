@@ -129,7 +129,7 @@ public sealed class DatabaseInitializer
         }
     }
 
-    private static void EnsureBattleBuffColumns(SqliteConnection connection, SqliteTransaction transaction)
+    private void EnsureBattleBuffColumns(SqliteConnection connection, SqliteTransaction transaction)
     {
         var columns = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         using (var cmd = SqlHelper.CreateCommand(connection, transaction, "PRAGMA table_info(ActiveBattle);"))
@@ -140,12 +140,18 @@ public sealed class DatabaseInitializer
         }
 
         if (!columns.Contains("PlayerAttackBonus"))
+        {
+            _logger.LogDebug("Adding column {ColumnName} to {TableName}", "PlayerAttackBonus", "ActiveBattle");
             Execute(connection, transaction, "ALTER TABLE ActiveBattle ADD COLUMN PlayerAttackBonus INTEGER NOT NULL DEFAULT 0 CHECK (PlayerAttackBonus >= 0);");
+        }
         if (!columns.Contains("PlayerDefenseBonus"))
+        {
+            _logger.LogDebug("Adding column {ColumnName} to {TableName}", "PlayerDefenseBonus", "ActiveBattle");
             Execute(connection, transaction, "ALTER TABLE ActiveBattle ADD COLUMN PlayerDefenseBonus INTEGER NOT NULL DEFAULT 0 CHECK (PlayerDefenseBonus >= 0);");
+        }
     }
 
-    private static void EnsureEnemyLevelColumn(SqliteConnection connection, SqliteTransaction transaction)
+    private void EnsureEnemyLevelColumn(SqliteConnection connection, SqliteTransaction transaction)
     {
         var columns = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         using (var cmd = SqlHelper.CreateCommand(connection, transaction, "PRAGMA table_info(EnemyDefinition);"))
@@ -156,10 +162,13 @@ public sealed class DatabaseInitializer
         }
 
         if (!columns.Contains("Level"))
+        {
+            _logger.LogDebug("Adding column {ColumnName} to {TableName}", "Level", "EnemyDefinition");
             Execute(connection, transaction, "ALTER TABLE EnemyDefinition ADD COLUMN Level INTEGER NOT NULL DEFAULT 1 CHECK (Level >= 1);");
+        }
     }
 
-    private static void EnsurePlayerStatPointsColumn(SqliteConnection connection, SqliteTransaction transaction)
+    private void EnsurePlayerStatPointsColumn(SqliteConnection connection, SqliteTransaction transaction)
     {
         var columns = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         using (var cmd = SqlHelper.CreateCommand(connection, transaction, "PRAGMA table_info(Player);"))
@@ -171,6 +180,7 @@ public sealed class DatabaseInitializer
 
         if (!columns.Contains("StatPoints"))
         {
+            _logger.LogDebug("Adding column {ColumnName} to {TableName}", "StatPoints", "Player");
             Execute(connection, transaction, "ALTER TABLE Player ADD COLUMN StatPoints INTEGER NOT NULL DEFAULT 0 CHECK (StatPoints >= 0);");
             Execute(connection, transaction, "UPDATE Player SET StatPoints = MAX(0, Level - 1);");
         }

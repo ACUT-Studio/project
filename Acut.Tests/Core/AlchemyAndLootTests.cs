@@ -165,4 +165,19 @@ public sealed class AlchemyAndLootTests
         Assert.True(loaded.Player.UpgradeDefense());
         Assert.Equal(0, loaded.Player.StatPoints);
     }
+
+    [Fact]
+    public void LootDropAndLootReward_InvalidArguments_ThrowExpectedExceptions()
+    {
+        var herb = new Material(10, "Трава", "Опис");
+
+        Assert.Throws<ArgumentNullException>(() => new LootDrop(null!, 1, 1, 50));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new LootDrop(herb, 0, 2, 50));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new LootDrop(herb, 3, 2, 50));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new LootDrop(herb, 1, 2, 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new LootDrop(herb, 1, 2, 101));
+
+        Assert.Throws<ArgumentNullException>(() => new LootReward(null!, 1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new LootReward(herb, 0));
+    }
 }

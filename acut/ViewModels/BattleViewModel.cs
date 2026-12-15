@@ -90,8 +90,8 @@ public sealed class BattleViewModel : ViewModelBase
         var turn = Battle.TurnNumber;
         var result = Battle.ExecutePlayerAction(action, SelectedItem?.Item);
         _logger.LogDebug(
-            "Battle turn {Turn}: player executed {Action} (Damage: {Damage}, Healed: {Healed}, EnemyHP: {EnemyHealth}/{EnemyMaxHealth})",
-            turn, action, result.Damage, result.HealedAmount, Battle.Enemy.Health, Battle.Enemy.MaxHealth);
+            "Battle turn {Turn}: player executed {Action} (Damage: {Damage}, Healed: {Healed}, AttackBonus: {AttackBonus}, DefenseBonus: {DefenseBonus}, EnemyHP: {EnemyHealth}/{EnemyMaxHealth})",
+            turn, action, result.Damage, result.HealedAmount, Battle.PlayerAttackBonus, Battle.PlayerDefenseBonus, Battle.Enemy.Health, Battle.Enemy.MaxHealth);
         Log.Insert(0, $"Хід {turn} · {result.Message}");
         ResolveEnemy();
         if (Battle.State == BattleState.Finished) Finish();

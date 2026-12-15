@@ -2,18 +2,22 @@ using System.Windows;
 using System.Windows.Input;
 using acut.Services;
 using acut.ViewModels;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace acut;
 
 public partial class MainWindow : Window
 {
     private readonly SettingsService? _settings;
+    private readonly ILogger<MainWindow> _logger;
 
-    public MainWindow(MainViewModel viewModel, SettingsService? settings = null)
+    public MainWindow(MainViewModel viewModel, SettingsService? settings = null, ILogger<MainWindow>? logger = null)
     {
         InitializeComponent();
         DataContext = viewModel;
         _settings = settings;
+        _logger = logger ?? NullLogger<MainWindow>.Instance;
 
         if (_settings is not null)
         {
@@ -42,6 +46,7 @@ public partial class MainWindow : Window
             WindowStyle = WindowStyle.None;
             ResizeMode = ResizeMode.NoResize;
             WindowState = WindowState.Maximized;
+            _logger.LogDebug("Applied window settings (DisplayMode: Fullscreen, PauseKey: {PauseKey})", PauseKeyBinding.Key);
             return;
         }
 
@@ -54,5 +59,8 @@ public partial class MainWindow : Window
         var maxHeight = workArea.Height > 0 ? workArea.Height : settings.WindowHeight;
         Width = Math.Clamp(settings.WindowWidth, MinWidth, Math.Max(MinWidth, maxWidth));
         Height = Math.Clamp(settings.WindowHeight, MinHeight, Math.Max(MinHeight, maxHeight));
+        _logger.LogDebug(
+            "Applied window settings (DisplayMode: Windowed, Size: {Width}x{Height}, PauseKey: {PauseKey})",
+            Width, Height, PauseKeyBinding.Key);
     }
 }
