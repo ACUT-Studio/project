@@ -101,19 +101,21 @@ public sealed class SqliteSaveRepository : ISaveRepository
     {
         SqlHelper.Execute(c, tx, """
             INSERT INTO Player (SaveId, Name, Level, Experience, Gold, Health, MaxHealth, AttackPower,
-                                Defense, SkillPoints, HairStyle, SkinColor, Outfit, Wood, Stone)
+                                Defense, SkillPoints, StatPoints, HairStyle, SkinColor, Outfit, Wood, Stone)
             VALUES ($save, $name, $level, $exp, $gold, $health, $maxHealth, $attack,
-                    $defense, $points, $hair, $skin, $outfit, $wood, $stone)
+                    $defense, $points, $statPoints, $hair, $skin, $outfit, $wood, $stone)
             ON CONFLICT(SaveId) DO UPDATE SET
                 Name = excluded.Name, Level = excluded.Level, Experience = excluded.Experience,
                 Gold = excluded.Gold, Health = excluded.Health, MaxHealth = excluded.MaxHealth,
                 AttackPower = excluded.AttackPower, Defense = excluded.Defense,
-                SkillPoints = excluded.SkillPoints, HairStyle = excluded.HairStyle,
-                SkinColor = excluded.SkinColor, Outfit = excluded.Outfit, Wood = excluded.Wood, Stone = excluded.Stone
+                SkillPoints = excluded.SkillPoints, StatPoints = excluded.StatPoints,
+                HairStyle = excluded.HairStyle, SkinColor = excluded.SkinColor, Outfit = excluded.Outfit,
+                Wood = excluded.Wood, Stone = excluded.Stone
             """,
             ("$save", saveId), ("$name", p.Name), ("$level", p.Level), ("$exp", p.Experience),
             ("$gold", p.Gold), ("$health", p.Health), ("$maxHealth", p.MaxHealth),
             ("$attack", p.AttackPower), ("$defense", p.Defense), ("$points", p.SkillPoints),
+            ("$statPoints", p.StatPoints),
             ("$hair", p.Appearance.HairStyle), ("$skin", p.Appearance.SkinColor), ("$outfit", p.Appearance.Outfit), ("$wood", p.Wood), ("$stone", p.Stone));
 
         return Convert.ToInt64(SqlHelper.Scalar(c, tx, "SELECT PlayerId FROM Player WHERE SaveId = $save", ("$save", saveId)));
@@ -222,12 +224,13 @@ public sealed class SqliteSaveRepository : ISaveRepository
         if (battle is null) return;
 
         SqlHelper.Execute(c, tx, """
-            INSERT INTO ActiveBattle (SaveId, EnemyId, EnemyHealth, TurnNumber, IsPlayerTurn, PlayerDefending, EnemyDefending)
-            VALUES ($save, $enemy, $health, $turn, $isPlayerTurn, $playerDefending, $enemyDefending)
+            INSERT INTO ActiveBattle (SaveId, EnemyId, EnemyHealth, TurnNumber, IsPlayerTurn, PlayerDefending, EnemyDefending, PlayerAttackBonus, PlayerDefenseBonus)
+            VALUES ($save, $enemy, $health, $turn, $isPlayerTurn, $playerDefending, $enemyDefending, $attackBonus, $defenseBonus)
             """,
             ("$save", saveId), ("$enemy", battle.Enemy.DefinitionId), ("$health", battle.Enemy.Health),
             ("$turn", battle.TurnNumber), ("$isPlayerTurn", battle.IsPlayerTurn ? 1 : 0),
-            ("$playerDefending", battle.PlayerDefending ? 1 : 0), ("$enemyDefending", battle.EnemyDefending ? 1 : 0));
+            ("$playerDefending", battle.PlayerDefending ? 1 : 0), ("$enemyDefending", battle.EnemyDefending ? 1 : 0),
+            ("$attackBonus", battle.PlayerAttackBonus), ("$defenseBonus", battle.PlayerDefenseBonus));
     }
 
     private static void ReplaceStocks(
@@ -321,7 +324,8 @@ public sealed class SqliteSaveRepository : ISaveRepository
             if (battle is not null)
             {
                 battle.Restore(battle.TurnNumber, battle.IsPlayerTurn, battle.PlayerDefending, battle.EnemyDefending,
-                    state is GameState.Victory or GameState.Defeat);
+                    state is GameState.Victory or GameState.Defeat,
+                    battle.PlayerAttackBonus, battle.PlayerDefenseBonus);
                 session.RestoreBattle(battle);
             }
 
@@ -478,7 +482,7 @@ public sealed class SqliteSaveRepository : ISaveRepository
     {
         Battle? battle = null;
         SqlHelper.Read(connection,
-            "SELECT EnemyId, EnemyHealth, TurnNumber, IsPlayerTurn, PlayerDefending, EnemyDefending FROM ActiveBattle WHERE SaveId = $save", r =>
+            "SELECT EnemyId, EnemyHealth, TurnNumber, IsPlayerTurn, PlayerDefending, EnemyDefending, PlayerAttackBonus, PlayerDefenseBonus FROM ActiveBattle WHERE SaveId = $save", r =>
             {
                 var enemyId = r.GetInt("EnemyId");
                 if (!enemies.TryGetValue(enemyId, out var definition))
@@ -489,7 +493,9 @@ public sealed class SqliteSaveRepository : ISaveRepository
 
                 battle = new Battle(player, definition.CreateEnemy(r.GetInt("EnemyHealth")), dispatcher);
                 battle.Restore(r.GetInt("TurnNumber"), r.GetInt("IsPlayerTurn") == 1,
-                    r.GetInt("PlayerDefending") == 1, r.GetInt("EnemyDefending") == 1);
+                    r.GetInt("PlayerDefending") == 1, r.GetInt("EnemyDefending") == 1,
+                    playerAttackBonus: r.GetInt("PlayerAttackBonus"),
+                    playerDefenseBonus: r.GetInt("PlayerDefenseBonus"));
             }, ("$save", id));
         return battle;
     }

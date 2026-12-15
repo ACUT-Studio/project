@@ -14,6 +14,9 @@ public static class GameConfig
     public const int HealthPerLevel = 10;
     public const int AttackPerLevel = 2;
     public const int DefensePerLevel = 1;
+    public const int StatPointsPerLevel = 1;
+    public const int AttackUpgradeBonus = 3;
+    public const int DefenseUpgradeBonus = 3;
 
     public const int InventoryCapacity = 30;
     public const int MaxCityBuildings = 50;

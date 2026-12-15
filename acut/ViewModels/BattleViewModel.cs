@@ -15,6 +15,7 @@ public sealed class BattleViewModel : ViewModelBase
 {
     private readonly GameSession _session;
     private readonly NavigationService _navigation;
+    private readonly SettingsService? _settings;
     private readonly ILogger<BattleViewModel> _logger;
     private ItemStack? _selectedItem;
     private string _statusMessage = string.Empty;
@@ -22,9 +23,11 @@ public sealed class BattleViewModel : ViewModelBase
     public BattleViewModel(
         NavigationService navigation,
         SaveManager saves,
-        ILogger<BattleViewModel>? logger = null)
+        ILogger<BattleViewModel>? logger = null,
+        SettingsService? settings = null)
     {
         _navigation = navigation;
+        _settings = settings;
         _logger = logger ?? NullLogger<BattleViewModel>.Instance;
         _session = saves.Current ?? throw new InvalidOperationException("Гру не розпочато.");
         Battle = _session.ActiveBattle ?? throw new InvalidOperationException("Активного бою немає.");
@@ -38,6 +41,7 @@ public sealed class BattleViewModel : ViewModelBase
     }
 
     public Battle Battle { get; }
+    public bool EnableBattleAnimations => _settings?.Current.EnableBattleAnimations ?? true;
     public string PlayerName => Battle.Player.Name;
     public AppearanceSettings Appearance => Battle.Player.Appearance;
     public string EnemyName => Battle.Enemy.Name;
@@ -45,7 +49,24 @@ public sealed class BattleViewModel : ViewModelBase
     public int PlayerMaxHealth => Battle.Player.MaxHealth;
     public int EnemyHealth => Battle.Enemy.Health;
     public int EnemyMaxHealth => Battle.Enemy.MaxHealth;
+    public int EnemyLevel => Battle.Enemy.Level;
+    public int EnemyAttack => Battle.Enemy.AttackPower;
+    public int EnemyDefense => Battle.Enemy.Defense;
     public int PlayerLevel => Battle.Player.Level;
+    public int PlayerTotalAttack => Battle.Player.TotalAttackPower + Battle.PlayerAttackBonus;
+    public int PlayerTotalDefense => Battle.Player.TotalDefense + Battle.PlayerDefenseBonus;
+    public int PlayerAttackBonus => Battle.PlayerAttackBonus;
+    public int PlayerDefenseBonus => Battle.PlayerDefenseBonus;
+    public string ActiveBuffsText
+    {
+        get
+        {
+            var parts = new List<string>();
+            if (Battle.PlayerAttackBonus > 0) parts.Add($"АТК +{Battle.PlayerAttackBonus}");
+            if (Battle.PlayerDefenseBonus > 0) parts.Add($"ЗАХ +{Battle.PlayerDefenseBonus}");
+            return parts.Count == 0 ? string.Empty : $"Активні бафи: {string.Join(" · ", parts)}";
+        }
+    }
     public string TurnText => Battle.State == BattleState.Finished ? "Бій завершено" : $"Хід {Battle.TurnNumber} · ваш вибір";
     public ObservableCollection<string> Log { get; } = new();
     public ObservableCollection<ItemStack> Items { get; } = new();
@@ -111,7 +132,7 @@ public sealed class BattleViewModel : ViewModelBase
         Items.Clear();
         foreach (var stack in Battle.Player.Inventory.GetItems().Where(s => s.Item is Potion)) Items.Add(stack);
         SelectedItem = Items.FirstOrDefault(s => s.Item.Id == selectedId) ?? Items.FirstOrDefault();
-        foreach (var name in new[] { nameof(PlayerHealth), nameof(PlayerMaxHealth), nameof(EnemyHealth), nameof(EnemyMaxHealth), nameof(TurnText) })
+        foreach (var name in new[] { nameof(PlayerHealth), nameof(PlayerMaxHealth), nameof(EnemyHealth), nameof(EnemyMaxHealth), nameof(TurnText), nameof(PlayerAttackBonus), nameof(PlayerDefenseBonus), nameof(PlayerTotalAttack), nameof(PlayerTotalDefense), nameof(ActiveBuffsText) })
             OnPropertyChanged(name);
         CommandManager.InvalidateRequerySuggested();
     }

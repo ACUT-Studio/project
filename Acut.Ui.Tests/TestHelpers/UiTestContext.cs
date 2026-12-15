@@ -28,6 +28,7 @@ internal sealed class UiTestContext : IDisposable
         services.AddSingleton<ICatalogRepository>(Catalog);
         services.AddSingleton<ISaveRepository>(SaveRepository);
         services.AddSingleton(Saves);
+        services.AddSingleton(SettingsService.CreateInMemory());
         services.AddSingleton<NavigationService>();
         services.AddSingleton<DialogService>();
         services.AddSingleton<AutoSaveService>();

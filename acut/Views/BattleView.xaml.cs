@@ -13,7 +13,8 @@ namespace acut.Views;
 public partial class BattleView : UserControl
 {
     private readonly Dictionary<string, CroppedBitmap[]> _playerFramesCache = new();
-    private readonly CroppedBitmap[]? _enemyAttackFrames;
+    private readonly CroppedBitmap[]? _slimeAttackFrames;
+    private CroppedBitmap[]? _currentEnemyAttackFrames;
     private bool _isPlayerAttacking;
     private bool _isEnemyAttacking;
 
@@ -27,12 +28,49 @@ public partial class BattleView : UserControl
             "pack://application:,,,/acut;component/Assets/City/battle-background.png",
             "pack://application:,,,/acut;component/Assets/battle-background.png");
 
-        // Завантажуємо 3-кадровий спрайт-шит ворога
-        _enemyAttackFrames = LoadSpriteSheet("pack://application:,,,/acut;component/Assets/Enemies/Sprite-0001-sheet.png", 3);
-        if (_enemyAttackFrames is not null)
+        // 3-кадровий спрайт-шит анімації залишаємо для Слизі
+        _slimeAttackFrames = LoadSpriteSheet("pack://application:,,,/acut;component/Assets/Enemies/Sprite-0001-sheet.png", 3);
+
+        DataContextChanged += (_, _) => UpdateEnemyVisuals();
+        Loaded += (_, _) => UpdateEnemyVisuals();
+    }
+
+    private void UpdateEnemyVisuals()
+    {
+        var key = (DataContext as BattleViewModel)?.EnemyName?.Trim().ToLowerInvariant() ?? "";
+
+        if (key is "слизь" or "slime")
         {
-            EnemyPortraitImage.Source = _enemyAttackFrames[0];
+            _currentEnemyAttackFrames = _slimeAttackFrames;
+            EnemyPortraitImage.Height = 135;
+            EnemyPortraitImage.Margin = new Thickness(0, 0, 0, 10);
+            EnemyPortraitImage.Source = _slimeAttackFrames is not null
+                ? _slimeAttackFrames[0]
+                : LoadSingleImage("pack://application:,,,/acut;component/Assets/Enemies/slime1.png");
+            return;
         }
+
+        _currentEnemyAttackFrames = null;
+
+        // (файл, висота, зсув по X, зсув ВВЕРХ по Y)
+        var (fileName, height, offsetX, offsetY) = key switch
+        {
+            "гоблін" or "goblin" => ("goblin.png", 160, 20, 65),
+            "вовк" or "wolf" => ("wolf.png", 150, 10, 60),
+            "бандит" or "bandit" => ("Bandit.png", 175, 10, 55),
+            "ватажок розбійників" or "boss" => ("LeaderoftheBandits.png", 195, 10, 50),
+            "скелет-воїн" or "skeleton" => ("SkeletonWarrior.png", 185, 10, 74),
+            "орк-берсерк" or "orc" => ("OrcBerserker.png", 195, 10, 74),
+            "темний лицар" or "dark knight" => ("DarkKnight.png", 205, 10, 74),
+            "кам'яний голем" or "кам’яний голем" or "golem" => ("StoneGolem.png", 204, 10, 68),
+            "володар попелу" or "ash lord" => ("AshLord.png", 206, 10, 68),
+            _ => ("goblin.png", 160, 10, 60)
+        };
+
+        EnemyPortraitImage.Height = height;
+        EnemyPortraitImage.Margin = new Thickness(offsetX, -offsetY, 0, offsetY);
+        EnemyPortraitImage.Source = LoadSingleImage(
+            $"pack://application:,,,/acut;component/Assets/Enemies/{fileName}");
     }
 
     private static BitmapImage? LoadSingleImage(params string[] packUris)
@@ -107,6 +145,8 @@ public partial class BattleView : UserControl
 
     private async void AttackButton_Click(object sender, RoutedEventArgs e)
     {
+        if (DataContext is BattleViewModel { EnableBattleAnimations: false })
+            return;
         if (_isPlayerAttacking || _isEnemyAttacking || !IsLoaded)
             return;
 
@@ -116,6 +156,8 @@ public partial class BattleView : UserControl
 
     private async void TurnActionButton_Click(object sender, RoutedEventArgs e)
     {
+        if (DataContext is BattleViewModel { EnableBattleAnimations: false })
+            return;
         if (_isPlayerAttacking || _isEnemyAttacking || !IsLoaded)
             return;
 
@@ -201,21 +243,24 @@ public partial class BattleView : UserControl
                 storyboard.Begin(this, true);
             }
 
-            if (_enemyAttackFrames is null)
+            if (_currentEnemyAttackFrames is null)
+            {
+                await Task.Delay(320);
                 return;
+            }
 
             EnemyPortraitImage.Visibility = Visibility.Collapsed;
             EnemyAttackSprite.Visibility = Visibility.Visible;
 
-            EnemyAttackSprite.Source = _enemyAttackFrames[1];
+            EnemyAttackSprite.Source = _currentEnemyAttackFrames[1];
             await Task.Delay(90);
             if (!IsLoaded) return;
 
-            EnemyAttackSprite.Source = _enemyAttackFrames[2];
+            EnemyAttackSprite.Source = _currentEnemyAttackFrames[2];
             await Task.Delay(150);
             if (!IsLoaded) return;
 
-            EnemyAttackSprite.Source = _enemyAttackFrames[0];
+            EnemyAttackSprite.Source = _currentEnemyAttackFrames[0];
             await Task.Delay(80);
         }
         finally

@@ -103,8 +103,29 @@ public sealed class SqliteCatalogRepository : ICatalogRepository
 
     public IReadOnlyList<EnemyDefinition> GetEnemies()
     {
+        var items = GetItems().ToDictionary(i => i.Id);
         using var connection = _factory.CreateConnection();
-        return SqlHelper.Query(connection, "SELECT * FROM EnemyDefinition ORDER BY EnemyId", CatalogMapper.ReadEnemy);
+
+        var lootByEnemy = new Dictionary<int, List<LootDrop>>();
+        SqlHelper.Read(connection,
+            "SELECT EnemyId, ItemId, MinQuantity, MaxQuantity, DropChance FROM EnemyLoot ORDER BY EnemyId, DropChance DESC, ItemId",
+            r =>
+            {
+                var enemyId = r.GetInt("EnemyId");
+                var itemId = r.GetInt("ItemId");
+                if (!items.TryGetValue(itemId, out var item)) return;
+                if (!lootByEnemy.TryGetValue(enemyId, out var list))
+                    lootByEnemy[enemyId] = list = new List<LootDrop>();
+                list.Add(new LootDrop(item.Clone(), r.GetInt("MinQuantity"), r.GetInt("MaxQuantity"), r.GetInt("DropChance")));
+            });
+
+        return SqlHelper.Query(connection, "SELECT * FROM EnemyDefinition ORDER BY Level, EnemyId", r =>
+        {
+            var enemy = CatalogMapper.ReadEnemy(r);
+            return lootByEnemy.TryGetValue(enemy.Id, out var drops)
+                ? enemy with { LootTable = drops }
+                : enemy;
+        });
     }
 
     public IReadOnlyList<Stock> GetStocks()

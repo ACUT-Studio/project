@@ -3,7 +3,9 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="AcutStudio" Height="720" Width="1180" MinHeight="600" MinWidth="900"
         WindowStartupLocation="CenterScreen">
-    <Window.InputBindings><KeyBinding Key="Escape" Command="{Binding TogglePauseCommand}" /></Window.InputBindings>
+    <Window.InputBindings>
+        <KeyBinding x:Name="PauseKeyBinding" Key="Escape" Command="{Binding TogglePauseCommand}" />
+    </Window.InputBindings>
     <DockPanel>
         <TextBlock DockPanel.Dock="Bottom" Text="{Binding AutoSave.StatusMessage}" Style="{StaticResource ValidationMessage}"
                    Visibility="{Binding AutoSave.StatusMessage, Converter={StaticResource NullOrEmptyToVisibility}}" />

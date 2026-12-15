@@ -26,17 +26,27 @@ public sealed class SqliteCatalogRepositoryTests
         var stocks = catalog.GetStocks();
 
         Assert.Equal(6, buildings.Count);
-        Assert.Equal(7, items.Count);
-        Assert.Contains(items, i => i is Potion);
-        Assert.Contains(items, i => i is Weapon);
-        Assert.Contains(items, i => i is Armor);
-        Assert.Equal(2, recipes.Count);
+        Assert.Equal(18, items.Count);
+        Assert.Contains(items, i => i is Potion { Effect: PotionEffect.Heal });
+        Assert.Contains(items, i => i is Potion { Effect: PotionEffect.BuffAttack });
+        Assert.Contains(items, i => i is Potion { Effect: PotionEffect.BuffDefense });
+        Assert.Contains(items, i => i is Material);
+        Assert.Equal(4, items.OfType<Weapon>().Count());
+        Assert.Equal(4, items.OfType<Armor>().Count());
+        // У ринку продається лише мале зілля лікування (50 золота) та спорядження
+        var shopPotions = items.Where(i => i.SoldInShop && i is Potion).ToList();
+        var smallPotion = Assert.Single(shopPotions);
+        Assert.Equal(1, smallPotion.Id);
+        Assert.Equal(50, smallPotion.Price);
+        Assert.Equal(5, recipes.Count);
         Assert.All(recipes, r => Assert.NotEmpty(r.Ingredients));
         Assert.Equal(3, skills.Count);
         Assert.Contains(skills, s => s.Prerequisites.Count > 0);
         Assert.Equal(5, quests.Count);
         Assert.Equal(5, achievements.Count);
-        Assert.Equal(4, enemies.Count);
+        Assert.Equal(10, enemies.Count);
+        Assert.Equal(Enumerable.Range(1, 10), enemies.Select(e => e.Level));
+        Assert.All(enemies, e => Assert.NotEmpty(e.Drops));
         Assert.Equal(3, stocks.Count);
     }
 

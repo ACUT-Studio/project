@@ -14,7 +14,7 @@ public sealed class Player : Character
         int level = 1, int experience = 0, int gold = 0,
         int health = GameConfig.PlayerBaseHealth, int maxHealth = GameConfig.PlayerBaseHealth,
         int attackPower = GameConfig.PlayerBaseAttack, int defense = GameConfig.PlayerBaseDefense,
-        int wood = 0, int stone = 0)
+        int wood = 0, int stone = 0, int statPoints = 0)
         : base(name, maxHealth, health, attackPower, defense)
     {
         ArgumentNullException.ThrowIfNull(appearance);
@@ -28,12 +28,14 @@ public sealed class Player : Character
 
         ArgumentOutOfRangeException.ThrowIfNegative(wood);
         ArgumentOutOfRangeException.ThrowIfNegative(stone);
+        ArgumentOutOfRangeException.ThrowIfNegative(statPoints);
         Wood = wood;
         Stone = stone;
         Appearance = appearance;
         Level = level;
         Experience = experience;
         Gold = gold;
+        StatPoints = statPoints;
 
         Inventory = new Inventory();
         SkillTree = new SkillTree();
@@ -44,6 +46,7 @@ public sealed class Player : Character
 
     public int Level { get; private set; }
     public int Experience { get; private set; }
+    public int StatPoints { get; private set; }
     public int Gold { get; private set; }
     public int Wood { get; private set; }
     public int Stone { get; private set; }
@@ -95,6 +98,19 @@ public sealed class Player : Character
     public void UnequipWeapon() => _equippedWeaponId = null;
     public void UnequipArmor() => _equippedArmorId = null;
 
+    /// <summary>Видаляє предмет з інвентаря; якщо видалено останній екземпляр вдягнутого спорядження — знімає його.</summary>
+    public bool DiscardItem(Item item, int quantity = 1)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        if (!Inventory.RemoveItem(item, quantity)) return false;
+        if (!Inventory.HasItem(item))
+        {
+            if (_equippedWeaponId == item.Id) _equippedWeaponId = null;
+            if (_equippedArmorId == item.Id) _equippedArmorId = null;
+        }
+        return true;
+    }
+
     public SkillTree SkillTree { get; }
     public QuestLog QuestLog { get; }
     public AchievementTracker Achievements { get; }
@@ -124,7 +140,26 @@ public sealed class Player : Character
         Health = MaxHealth;
         AttackPower += GameConfig.AttackPerLevel;
         Defense += GameConfig.DefensePerLevel;
+        StatPoints += GameConfig.StatPointsPerLevel;
         SkillTree.SkillPoints++;
+    }
+
+    /// <summary>Витрачає 1 очко характеристик на підвищення базової атаки (+3).</summary>
+    public bool UpgradeAttack()
+    {
+        if (StatPoints <= 0) return false;
+        StatPoints--;
+        AttackPower += GameConfig.AttackUpgradeBonus;
+        return true;
+    }
+
+    /// <summary>Витрачає 1 очко характеристик на підвищення базового захисту (+3).</summary>
+    public bool UpgradeDefense()
+    {
+        if (StatPoints <= 0) return false;
+        StatPoints--;
+        Defense += GameConfig.DefenseUpgradeBonus;
+        return true;
     }
 
     public void AddGold(int amount)

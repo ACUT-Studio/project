@@ -55,17 +55,34 @@ public sealed class LobbyTests
         Assert.True(city.IsProgressOpen);
         Assert.Equal("Доступна", progress.Skills[0].State);
         Assert.Equal("Заблокована", progress.Skills[1].State);
+        Assert.Same(progress.Skills[0], progress.SelectedSkill);
+        Assert.True(progress.Skills[0].IsSelected);
+        Assert.True(progress.Skills[0].Y < progress.Skills[1].Y);
+        var edge = Assert.Single(progress.SkillEdges);
+        Assert.False(edge.IsParentUnlocked);
+        Assert.False(edge.IsBothUnlocked);
         Assert.Contains("Основи", progress.Skills[1].Prerequisites);
+        progress.SelectSkillCommand.Execute(progress.Skills[1]);
+        Assert.Same(progress.Skills[1], progress.SelectedSkill);
+        Assert.False(progress.LearnCommand.CanExecute(progress.SelectedSkill));
         progress.LearnCommand.Execute(progress.Skills[1]);
         Assert.Equal(3, tree.SkillPoints);
+        progress.SelectSkillCommand.Execute(progress.Skills[0]);
         progress.LearnCommand.Execute(progress.Skills[0]);
         Assert.True(root.IsUnlocked);
+        Assert.True(progress.Skills[0].JustUnlocked);
         Assert.Equal(2, progress.SkillPoints);
         Assert.Equal("Вивчена", progress.Skills[0].State);
         Assert.False(progress.LearnCommand.CanExecute(progress.Skills[0]));
         Assert.Equal("Доступна", progress.Skills[1].State);
+        Assert.True(Assert.Single(progress.SkillEdges).IsParentUnlocked);
+        Assert.False(Assert.Single(progress.SkillEdges).IsBothUnlocked);
+        progress.SelectSkillCommand.Execute(progress.Skills[1]);
+        Assert.False(progress.Skills[0].JustUnlocked);
         progress.LearnCommand.Execute(progress.Skills[1]);
         Assert.True(child.IsUnlocked);
+        Assert.True(progress.Skills[1].JustUnlocked);
+        Assert.True(Assert.Single(progress.SkillEdges).IsBothUnlocked);
         Assert.Equal(0, progress.SkillPoints);
         city.CloseProgressCommand.Execute(null);
         Assert.False(city.IsProgressOpen);
@@ -92,6 +109,8 @@ public sealed class LobbyTests
         progress.ClaimRewardCommand.Execute(row);
         Assert.Equal(gold + quest.RewardGold, city.Gold);
         Assert.Equal(experience + quest.RewardExperience, city.Experience);
+        Assert.Equal(100, city.ExperienceForNextLevel);
+        Assert.Equal($"XP {city.Experience} / 100", city.ExperienceText);
         Assert.Equal("Нагороду отримано", progress.Quests.Single(q => q.Quest == quest).State);
         progress.ClaimRewardCommand.Execute(row);
         Assert.Equal(gold + quest.RewardGold, city.Gold);
@@ -415,11 +434,20 @@ public sealed class LobbyTests
         city.OpenCraftingCommand.Execute(null);
         Assert.True(city.IsCraftingOpen);
         Assert.False(city.IsMarketOpen);
+        Assert.True(city.HasOwnedPotions);
+        Assert.Equal(2, Assert.Single(city.OwnedPotions).Quantity);
         var recipe = Assert.Single(city.CraftingOptions);
+        Assert.Equal(FakeCatalog.LargeHealPotion.Name, recipe.ResultItemName);
+        var ingredientRow = Assert.Single(recipe.IngredientRows);
+        Assert.Equal(FakeCatalog.SmallHealPotion.Name, ingredientRow.Name);
+        Assert.True(ingredientRow.IsEnough);
+        Assert.Equal("2/2", ingredientRow.QuantityText);
         Assert.True(city.CraftCommand.CanExecute(recipe));
         city.CraftCommand.Execute(recipe);
         Assert.Equal(1, context.Session.Player.Inventory.GetQuantity(FakeCatalog.LargeHealPotion));
         Assert.Equal(1, context.Session.Player.Statistics.PotionsCrafted);
+        Assert.Equal(FakeCatalog.LargeHealPotion.Name, Assert.Single(city.OwnedPotions).Name);
+        Assert.Equal(1, Assert.Single(city.CraftingOptions).OwnedCount);
         city.SelectBuildingCommand.Execute(city.Buildings.Single(b => b.Building.Kind == BuildingKind.Workshop));
         city.RemoveBuildingCommand.Execute(city.SelectedBuilding);
         Assert.False(city.HasWorkshop);
@@ -454,6 +482,7 @@ public sealed class LobbyTests
         try
         {
             BattleTests.VerifyViews();
+            SettingsTests.VerifyViews();
             var context = CreateContext();
             using var vm = context.City;
             for (var id = 1; id <= 6; id++)
@@ -497,6 +526,28 @@ public sealed class LobbyTests
                 var frame = Assert.IsType<System.Windows.Controls.Border>(selectedTab.Template.FindName("Frame", selectedTab));
                 Assert.Equal("#FFF1DB94", frame.BorderBrush.ToString());
             }
+            // Прев'ю дерева навичок із 3 вузлами (корінь + 2 гілки)
+            var s1 = new Skill(1, "Основи будівництва", "Відкриває доступ до кам'яних будинків і шахт.", 1);
+            var s2 = new Skill(2, "Ремесла", "Відкриває майстерню для крафту зілля.", 2);
+            var s3 = new Skill(3, "Торгівля", "Відкриває ринок з біржею акцій.", 2);
+            s2.Prerequisites.Add(s1);
+            s3.Prerequisites.Add(s1);
+            var treeSession = GameSession.StartNewGame("Марко", null, new FakeCatalog());
+            treeSession.Player.SkillTree.Initialize([s1, s2, s3]);
+            treeSession.Player.SkillTree.SkillPoints = 3;
+            var treeProgress = new ProgressViewModel(treeSession, () => { });
+            treeProgress.LearnCommand.Execute(treeProgress.Skills[0]);
+            treeProgress.SelectSkillCommand.Execute(treeProgress.Skills[1]);
+            var treeHost = new System.Windows.Controls.Border
+            {
+                Background = new SolidColorBrush(Color.FromRgb(0x14, 0x15, 0x17)),
+                Padding = new Thickness(24),
+                Child = new System.Windows.Controls.ContentControl { Content = treeProgress }
+            };
+            treeHost.Measure(new Size(1180, 720));
+            treeHost.Arrange(new Rect(0, 0, 1180, 720));
+            treeHost.UpdateLayout();
+            SavePreview(treeHost, "skill-tree.png");
             var details = Assert.IsType<System.Windows.Controls.Border>(city.FindName("BuildingDetails"));
             Assert.Equal(Visibility.Collapsed, details.Visibility);
             var map = Assert.IsType<System.Windows.Controls.ScrollViewer>(city.FindName("CityMap"));
@@ -573,6 +624,9 @@ public sealed class LobbyTests
             economyView.Measure(new Size(1180, 720));
             economyView.Arrange(new Rect(0, 0, 1180, 720));
             economyView.UpdateLayout();
+            var xpBar = Assert.IsType<System.Windows.Controls.ProgressBar>(economyView.FindName("ExperienceProgressBar"));
+            Assert.Equal(economyVm.ExperienceForNextLevel, xpBar.Maximum);
+            Assert.Equal(economyVm.Experience, xpBar.Value);
             SavePreview(economyView, "resource-lobby.png");
             economyVm.OpenMarketCommand.Execute(null);
             economyView.UpdateLayout();
@@ -583,7 +637,12 @@ public sealed class LobbyTests
             economyVm.BuyItemCommand.Execute(ingredient);
             economyVm.OpenCraftingCommand.Execute(null);
             economyView.UpdateLayout();
-            Assert.Equal(Visibility.Visible, ((System.Windows.Controls.Border)economyView.FindName("CraftingPanel")).Visibility);
+            var craftingPanel = (System.Windows.Controls.Border)economyView.FindName("CraftingPanel");
+            Assert.Equal(Visibility.Visible, craftingPanel.Visibility);
+            Assert.Equal(economyView.ActualWidth, craftingPanel.ActualWidth);
+            Assert.Equal(economyView.ActualHeight, craftingPanel.ActualHeight);
+            var craftingList = Assert.IsType<System.Windows.Controls.ItemsControl>(economyView.FindName("CraftingRecipesList"));
+            Assert.Single(craftingList.Items);
             SavePreview(economyView, "resource-crafting.png");
             var sword = FakeCatalog.IronSword.Clone();
             var armor = FakeCatalog.LeatherArmor.Clone();

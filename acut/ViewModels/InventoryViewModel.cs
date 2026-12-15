@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Windows.Input;
+using Acut.Core.Domain;
 using Acut.Core.Domain.Items;
 using Acut.Core.Domain.Characters;
 using Acut.Core.Services;
@@ -39,8 +40,12 @@ public sealed class InventoryViewModel : ViewModelBase
         SelectItemCommand = new RelayCommand(p => SelectItem(p as InventorySlot),
             p => p is InventorySlot { IsOccupied: true });
         EquipCommand = new RelayCommand(p => Equip(p as Item), p => CanEquip(p as Item));
+        DeleteItemCommand = new RelayCommand(p => Delete(p as Item, false), p => CanDelete(p as Item));
+        DeleteAllItemCommand = new RelayCommand(p => Delete(p as Item, true), p => CanDeleteAll(p as Item));
         UnequipWeaponCommand = new RelayCommand(() => Unequip(true), () => IsCityPaused && EquippedWeapon is not null);
         UnequipArmorCommand = new RelayCommand(() => Unequip(false), () => IsCityPaused && EquippedArmor is not null);
+        UpgradeAttackCommand = new RelayCommand(() => UpgradeStat(true), () => IsCityPaused && StatPoints > 0);
+        UpgradeDefenseCommand = new RelayCommand(() => UpgradeStat(false), () => IsCityPaused && StatPoints > 0);
         Refresh();
     }
 
@@ -48,6 +53,8 @@ public sealed class InventoryViewModel : ViewModelBase
     public ObservableCollection<InventorySlot> Slots { get; } = new();
     public ItemStack? SelectedItem => _selectedItem;
     public bool HasSelection => SelectedItem is not null;
+    public bool HasMultipleSelected => SelectedItem is { Quantity: > 1 };
+    public string DeleteButtonText => HasMultipleSelected ? "Видалити (1)" : "Видалити";
     public bool IsEquipmentSelected => SelectedItem?.Item is Weapon or Armor;
     public bool IsSelectedEquipped => SelectedItem is not null &&
         (SelectedItem.Item.Id == EquippedWeapon?.Id || SelectedItem.Item.Id == EquippedArmor?.Id);
@@ -56,7 +63,10 @@ public sealed class InventoryViewModel : ViewModelBase
     {
         Weapon weapon => $"Атака: +{weapon.BonusAttack}",
         Armor armor => $"Захист: +{armor.BonusDefense}",
-        Potion potion => $"Сила ефекту: {potion.EffectValue}",
+        Potion { Effect: PotionEffect.Heal } potion => $"Лікування: +{potion.EffectValue} HP",
+        Potion { Effect: PotionEffect.BuffAttack } potion => $"Бойовий баф: +{potion.EffectValue} до атаки",
+        Potion { Effect: PotionEffect.BuffDefense } potion => $"Бойовий баф: +{potion.EffectValue} до захисту",
+        Material => "Алхімічний інгредієнт (використовується у зіллєварінні)",
         _ => string.Empty
     };
     public Weapon? EquippedWeapon => _session.Player.EquippedWeapon;
@@ -69,6 +79,10 @@ public sealed class InventoryViewModel : ViewModelBase
     public string PlayerHealth => $"{_session.Player.Health} / {_session.Player.MaxHealth}";
     public int PlayerAttack => _session.Player.TotalAttackPower;
     public int PlayerDefense => _session.Player.TotalDefense;
+    public int StatPoints => _session.Player.StatPoints;
+    public bool HasStatPoints => StatPoints > 0;
+    public string AttackUpgradeButtonText => $"+{GameConfig.AttackUpgradeBonus} АТК";
+    public string DefenseUpgradeButtonText => $"+{GameConfig.DefenseUpgradeBonus} ЗАХ";
     public int Capacity => _session.Player.Inventory.Capacity;
     public int UsedSlots => Items.Count;
     public bool IsEmpty => Items.Count == 0;
@@ -76,8 +90,12 @@ public sealed class InventoryViewModel : ViewModelBase
     public string PauseMessage => IsCityPaused ? "Місто на паузі. Ресурси не нараховуються, доки відкрито інвентар." : string.Empty;
     public string StatusMessage { get => _statusMessage; private set => SetProperty(ref _statusMessage, value); }
     public RelayCommand EquipCommand { get; }
+    public RelayCommand DeleteItemCommand { get; }
+    public RelayCommand DeleteAllItemCommand { get; }
     public RelayCommand UnequipWeaponCommand { get; }
     public RelayCommand UnequipArmorCommand { get; }
+    public RelayCommand UpgradeAttackCommand { get; }
+    public RelayCommand UpgradeDefenseCommand { get; }
     public RelayCommand BackCommand { get; }
     public RelayCommand SelectItemCommand { get; }
 
@@ -89,6 +107,27 @@ public sealed class InventoryViewModel : ViewModelBase
 
     private bool CanEquip(Item? item) => IsCityPaused && item is Weapon or Armor &&
         _session.Player.Inventory.HasItem(item) && item.Id != EquippedWeapon?.Id && item.Id != EquippedArmor?.Id;
+
+    private bool CanDelete(Item? item) => IsCityPaused && item is not null &&
+        _session.Player.Inventory.HasItem(item);
+
+    private bool CanDeleteAll(Item? item) => IsCityPaused && item is not null &&
+        _session.Player.Inventory.GetQuantity(item) > 1;
+
+    private void Delete(Item? item, bool deleteAll)
+    {
+        if (item is null) return;
+        if (deleteAll ? !CanDeleteAll(item) : !CanDelete(item)) return;
+        var quantity = deleteAll ? _session.Player.Inventory.GetQuantity(item) : 1;
+        if (_session.Player.DiscardItem(item, quantity))
+        {
+            StatusMessage = quantity == 1
+                ? $"Видалено: {item.Name}."
+                : $"Видалено: {item.Name} ×{quantity}.";
+            _logger.LogDebug("Discarded item {ItemName} (ItemId: {ItemId}, Quantity: {Quantity})", item.Name, item.Id, quantity);
+        }
+        Refresh();
+    }
 
     private void Equip(Item? item)
     {
@@ -111,6 +150,21 @@ public sealed class InventoryViewModel : ViewModelBase
         Refresh();
     }
 
+    private void UpgradeStat(bool attack)
+    {
+        if (!IsCityPaused || StatPoints <= 0) return;
+        var upgraded = attack ? _session.Player.UpgradeAttack() : _session.Player.UpgradeDefense();
+        if (upgraded)
+        {
+            StatusMessage = attack
+                ? $"Атаку підвищено на +{GameConfig.AttackUpgradeBonus}."
+                : $"Захист підвищено на +{GameConfig.DefenseUpgradeBonus}.";
+            _logger.LogDebug("Upgraded player {Stat} (Remaining StatPoints: {StatPoints})",
+                attack ? "Attack" : "Defense", _session.Player.StatPoints);
+        }
+        Refresh();
+    }
+
     private void SelectItem(InventorySlot? slot)
     {
         if (slot?.Stack is null) return;
@@ -122,6 +176,8 @@ public sealed class InventoryViewModel : ViewModelBase
     {
         OnPropertyChanged(nameof(SelectedItem));
         OnPropertyChanged(nameof(HasSelection));
+        OnPropertyChanged(nameof(HasMultipleSelected));
+        OnPropertyChanged(nameof(DeleteButtonText));
         OnPropertyChanged(nameof(SelectedItemStats));
         OnPropertyChanged(nameof(IsEquipmentSelected));
         OnPropertyChanged(nameof(IsSelectedEquipped));
@@ -147,6 +203,8 @@ public sealed class InventoryViewModel : ViewModelBase
         OnPropertyChanged(nameof(EquippedArmorName));
         OnPropertyChanged(nameof(PlayerAttack));
         OnPropertyChanged(nameof(PlayerDefense));
+        OnPropertyChanged(nameof(StatPoints));
+        OnPropertyChanged(nameof(HasStatPoints));
         OnPropertyChanged(nameof(UsedSlots));
         OnPropertyChanged(nameof(IsEmpty));
         CommandManager.InvalidateRequerySuggested();

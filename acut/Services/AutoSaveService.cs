@@ -10,20 +10,48 @@ namespace acut.Services;
 public sealed class AutoSaveService : ViewModelBase, IDisposable
 {
     private readonly SaveManager _saves;
+    private readonly SettingsService? _settings;
     private readonly ILogger<AutoSaveService> _logger;
     private readonly DispatcherTimer _timer;
     private string _statusMessage = string.Empty;
 
-    public AutoSaveService(SaveManager saves, ILogger<AutoSaveService>? logger = null)
+    public AutoSaveService(
+        SaveManager saves,
+        SettingsService? settings = null,
+        ILogger<AutoSaveService>? logger = null)
     {
         _saves = saves;
+        _settings = settings;
         _logger = logger ?? NullLogger<AutoSaveService>.Instance;
         _timer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(1) };
         _timer.Tick += OnTick;
-        _timer.Start();
+        if (_settings is not null)
+        {
+            _settings.SettingsChanged += ApplySettings;
+            ApplySettings(_settings.Current);
+        }
+        else
+        {
+            _timer.Start();
+        }
     }
 
+    public bool IsEnabled => _timer.IsEnabled;
+    public TimeSpan Interval => _timer.Interval;
     public string StatusMessage { get => _statusMessage; private set => SetProperty(ref _statusMessage, value); }
+
+    private void ApplySettings(GameSettings settings)
+    {
+        if (settings.AutoSaveIntervalMinutes <= 0)
+        {
+            _timer.Stop();
+            return;
+        }
+
+        _timer.Interval = TimeSpan.FromMinutes(settings.AutoSaveIntervalMinutes);
+        if (!_timer.IsEnabled)
+            _timer.Start();
+    }
 
     private void OnTick(object? sender, EventArgs e) => SaveIfPlaying();
 
@@ -45,6 +73,8 @@ public sealed class AutoSaveService : ViewModelBase, IDisposable
 
     public void Dispose()
     {
+        if (_settings is not null)
+            _settings.SettingsChanged -= ApplySettings;
         _timer.Stop();
         _timer.Tick -= OnTick;
     }

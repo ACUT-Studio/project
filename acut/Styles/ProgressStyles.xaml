@@ -1,41 +1,31 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-                    xmlns:vm="clr-namespace:acut.ViewModels">
+                    xmlns:vm="clr-namespace:acut.ViewModels"
+                    xmlns:conv="clr-namespace:acut.Converters">
+    <conv:SkillIconConverter x:Key="SkillIcon" />
+
     <Style x:Key="ProgressCard" TargetType="Border">
-        <Setter Property="Background" Value="#363D35" />
-        <Setter Property="BorderBrush" Value="#858876" />
+        <Setter Property="Background" Value="#1B1D22" />
+        <Setter Property="BorderBrush" Value="#363A45" />
         <Setter Property="BorderThickness" Value="2" />
         <Setter Property="Padding" Value="16" />
         <Setter Property="Margin" Value="0,0,0,12" />
-        <Setter Property="TextElement.Foreground" Value="#FFF6D9" />
-    </Style>
-    <Style x:Key="SkillCard" TargetType="Border" BasedOn="{StaticResource ProgressCard}">
-        <Style.Triggers>
-            <DataTrigger Binding="{Binding State}" Value="Вивчена">
-                <Setter Property="BorderBrush" Value="#81C784" />
-                <Setter Property="Background" Value="#294532" />
-            </DataTrigger>
-            <DataTrigger Binding="{Binding State}" Value="Доступна">
-                <Setter Property="BorderBrush" Value="#F1DB94" />
-            </DataTrigger>
-            <DataTrigger Binding="{Binding State}" Value="Заблокована">
-                <Setter Property="Background" Value="#303030" />
-            </DataTrigger>
-        </Style.Triggers>
+        <Setter Property="TextElement.Foreground" Value="#F3EBD8" />
     </Style>
     <Style x:Key="ProgressText" TargetType="TextBlock">
         <Setter Property="TextWrapping" Value="Wrap" />
         <Setter Property="Margin" Value="0,3" />
     </Style>
     <Style x:Key="ProgressTab" TargetType="TabItem">
-        <Setter Property="Background" Value="#51534E" />
-        <Setter Property="Foreground" Value="#FFF6D9" />
-        <Setter Property="BorderBrush" Value="#151715" />
-        <Setter Property="BorderThickness" Value="3" />
-        <Setter Property="Padding" Value="18,12" />
+        <Setter Property="Background" Value="#252830" />
+        <Setter Property="Foreground" Value="#F3EBD8" />
+        <Setter Property="BorderBrush" Value="#343840" />
+        <Setter Property="BorderThickness" Value="2" />
+        <Setter Property="Padding" Value="18,10" />
         <Setter Property="Margin" Value="0,0,8,8" />
-        <Setter Property="FontWeight" Value="SemiBold" />
-        <Setter Property="FontSize" Value="16" />
+        <Setter Property="FontFamily" Value="Consolas" />
+        <Setter Property="FontWeight" Value="Bold" />
+        <Setter Property="FontSize" Value="15" />
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="Template">
             <Setter.Value>
@@ -48,10 +38,10 @@
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Frame" Property="Background" Value="#6F715F" />
+                            <Setter TargetName="Frame" Property="Background" Value="#323744" />
                         </Trigger>
                         <Trigger Property="IsSelected" Value="True">
-                            <Setter TargetName="Frame" Property="Background" Value="#34382F" />
+                            <Setter TargetName="Frame" Property="Background" Value="#1B1D22" />
                             <Setter TargetName="Frame" Property="BorderBrush" Value="#F1DB94" />
                             <Setter Property="Foreground" Value="#F1DB94" />
                         </Trigger>
@@ -68,50 +58,363 @@
     </Style>
     <Style x:Key="ProgressTabs" TargetType="TabControl">
         <Setter Property="ItemContainerStyle" Value="{StaticResource ProgressTab}" />
-        <Setter Property="Background" Value="#252B25" />
-        <Setter Property="Padding" Value="16" />
-        <Setter Property="BorderBrush" Value="#858876" />
+        <Setter Property="Background" Value="#1B1D22" />
+        <Setter Property="Padding" Value="18" />
+        <Setter Property="BorderBrush" Value="#363A45" />
+        <Setter Property="BorderThickness" Value="2" />
     </Style>
+
+    <!-- Іконка-вузол навички з анімацією відкриття та станами Заблокована / Доступна / Вивчена -->
+    <Style x:Key="SkillTreeNodeButton" TargetType="Button">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="Width" Value="128" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <StackPanel HorizontalAlignment="Center" Width="128">
+                        <Grid Width="76" Height="76" HorizontalAlignment="Center" RenderTransformOrigin="0.5,0.5">
+                            <Grid.RenderTransform>
+                                <ScaleTransform x:Name="NodeScale" ScaleX="1" ScaleY="1" />
+                            </Grid.RenderTransform>
+
+                            <!-- Зовнішня рамка вибору -->
+                            <Border x:Name="SelectionRing" Margin="-5" BorderBrush="#FFF6D9" BorderThickness="2"
+                                    Visibility="Collapsed" IsHitTestVisible="False" />
+
+                            <!-- М'який золотий пульс для доступної навички -->
+                            <Border x:Name="AvailablePulse" Margin="-3" BorderBrush="#E5B94E" BorderThickness="2"
+                                    Opacity="0" IsHitTestVisible="False" />
+
+                            <!-- Основний піксельний слот іконки -->
+                            <Border x:Name="OuterFrame" Background="#090A0C" Padding="2">
+                                <Border x:Name="StateBorder" Background="#14161B" BorderBrush="#323642" BorderThickness="2">
+                                    <Grid>
+                                        <Image x:Name="SkillImage"
+                                               Source="{Binding Skill, Converter={StaticResource SkillIcon}}"
+                                               Width="50" Height="50" Stretch="Uniform"
+                                               Opacity="0.34"
+                                               RenderOptions.BitmapScalingMode="NearestNeighbor" />
+
+                                        <!-- Спалах при вивченні -->
+                                        <Rectangle x:Name="UnlockFlash" Fill="#F5D77A" Opacity="0" IsHitTestVisible="False" />
+
+                                        <!-- Піксельний замок для заблокованої навички -->
+                                        <Grid x:Name="LockOverlay" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                                              Margin="0,0,3,3" Width="22" Height="22" IsHitTestVisible="False">
+                                            <Border Background="#DD0D0F13" BorderBrush="#4A5060" BorderThickness="1">
+                                                <Canvas Width="16" Height="16">
+                                                    <Path Data="M 5,7 V 5 A 3,3 0 0 1 11,5 V 7"
+                                                          Stroke="#B8BFCE" StrokeThickness="2" />
+                                                    <Rectangle Canvas.Left="3" Canvas.Top="7" Width="10" Height="7" Fill="#9EA6B8" />
+                                                    <Rectangle Canvas.Left="7" Canvas.Top="9" Width="2" Height="3" Fill="#121419" />
+                                                </Canvas>
+                                            </Border>
+                                        </Grid>
+
+                                        <!-- Позначка вивченої навички -->
+                                        <Border x:Name="UnlockedCheck" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                                                Margin="0,0,3,3" Width="20" Height="20"
+                                                Background="#1F4D2E" BorderBrush="#7FE08B" BorderThickness="1"
+                                                Visibility="Collapsed" RenderTransformOrigin="0.5,0.5" IsHitTestVisible="False">
+                                            <Border.RenderTransform>
+                                                <ScaleTransform x:Name="CheckScale" ScaleX="1" ScaleY="1" />
+                                            </Border.RenderTransform>
+                                            <TextBlock Text="✓" Foreground="#B8FFBF" FontFamily="Consolas"
+                                                       FontSize="13" FontWeight="Bold"
+                                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                        </Border>
+                                    </Grid>
+                                </Border>
+                            </Border>
+                        </Grid>
+
+                        <Border Background="#121418" Padding="4,1" HorizontalAlignment="Center" Margin="0,6,0,0">
+                            <TextBlock x:Name="NodeTitle" Text="{Binding Skill.Name}"
+                                       Foreground="#8E94A0" FontFamily="Consolas" FontSize="11" FontWeight="Bold"
+                                       TextAlignment="Center" TextWrapping="Wrap" />
+                        </Border>
+                    </StackPanel>
+
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="OuterFrame" Property="Background" Value="#E5B94E" />
+                        </Trigger>
+
+                        <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                            <Setter TargetName="SelectionRing" Property="Visibility" Value="Visible" />
+                        </DataTrigger>
+
+                        <!-- Доступна: замок зникає, рамка золотиться та пульсує -->
+                        <DataTrigger Binding="{Binding State}" Value="Доступна">
+                            <Setter TargetName="StateBorder" Property="Background" Value="#211D14" />
+                            <Setter TargetName="StateBorder" Property="BorderBrush" Value="#E5B94E" />
+                            <Setter TargetName="SkillImage" Property="Opacity" Value="1" />
+                            <Setter TargetName="NodeTitle" Property="Foreground" Value="#F3EBD8" />
+                            <Setter TargetName="LockOverlay" Property="Visibility" Value="Collapsed" />
+                            <DataTrigger.EnterActions>
+                                <BeginStoryboard x:Name="PulseStoryboard">
+                                    <Storyboard RepeatBehavior="Forever" AutoReverse="True">
+                                        <DoubleAnimation Storyboard.TargetName="AvailablePulse"
+                                                         Storyboard.TargetProperty="Opacity"
+                                                         From="0.15" To="0.85" Duration="0:0:0.9" />
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </DataTrigger.EnterActions>
+                            <DataTrigger.ExitActions>
+                                <StopStoryboard BeginStoryboardName="PulseStoryboard" />
+                            </DataTrigger.ExitActions>
+                        </DataTrigger>
+
+                        <!-- Вивчена: зелена рамка та галочка -->
+                        <DataTrigger Binding="{Binding State}" Value="Вивчена">
+                            <Setter TargetName="StateBorder" Property="Background" Value="#172A1E" />
+                            <Setter TargetName="StateBorder" Property="BorderBrush" Value="#6AD07E" />
+                            <Setter TargetName="SkillImage" Property="Opacity" Value="1" />
+                            <Setter TargetName="NodeTitle" Property="Foreground" Value="#B8F2C0" />
+                            <Setter TargetName="LockOverlay" Property="Visibility" Value="Collapsed" />
+                            <Setter TargetName="UnlockedCheck" Property="Visibility" Value="Visible" />
+                        </DataTrigger>
+
+                        <!-- Анімація розблокування запускається саме в момент вивчення навички -->
+                        <DataTrigger Binding="{Binding JustUnlocked}" Value="True">
+                            <DataTrigger.EnterActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimationUsingKeyFrames Storyboard.TargetName="NodeScale" Storyboard.TargetProperty="ScaleX">
+                                            <EasingDoubleKeyFrame KeyTime="0:0:0.00" Value="1.00" />
+                                            <EasingDoubleKeyFrame KeyTime="0:0:0.12" Value="1.18" />
+                                            <EasingDoubleKeyFrame KeyTime="0:0:0.24" Value="0.96" />
+                                            <EasingDoubleKeyFrame KeyTime="0:0:0.36" Value="1.00" />
+                                        </DoubleAnimationUsingKeyFrames>
+                                        <DoubleAnimationUsingKeyFrames Storyboard.TargetName="NodeScale" Storyboard.TargetProperty="ScaleY">
+                                            <EasingDoubleKeyFrame KeyTime="0:0:0.00" Value="1.00" />
+                                            <EasingDoubleKeyFrame KeyTime="0:0:0.12" Value="1.18" />
+                                            <EasingDoubleKeyFrame KeyTime="0:0:0.24" Value="0.96" />
+                                            <EasingDoubleKeyFrame KeyTime="0:0:0.36" Value="1.00" />
+                                        </DoubleAnimationUsingKeyFrames>
+                                        <DoubleAnimationUsingKeyFrames Storyboard.TargetName="UnlockFlash" Storyboard.TargetProperty="Opacity">
+                                            <LinearDoubleKeyFrame KeyTime="0:0:0.00" Value="0.00" />
+                                            <LinearDoubleKeyFrame KeyTime="0:0:0.08" Value="0.85" />
+                                            <LinearDoubleKeyFrame KeyTime="0:0:0.42" Value="0.00" />
+                                        </DoubleAnimationUsingKeyFrames>
+                                        <DoubleAnimationUsingKeyFrames Storyboard.TargetName="CheckScale" Storyboard.TargetProperty="ScaleX">
+                                            <LinearDoubleKeyFrame KeyTime="0:0:0.00" Value="0.2" />
+                                            <LinearDoubleKeyFrame KeyTime="0:0:0.18" Value="1.25" />
+                                            <LinearDoubleKeyFrame KeyTime="0:0:0.30" Value="1.0" />
+                                        </DoubleAnimationUsingKeyFrames>
+                                        <DoubleAnimationUsingKeyFrames Storyboard.TargetName="CheckScale" Storyboard.TargetProperty="ScaleY">
+                                            <LinearDoubleKeyFrame KeyTime="0:0:0.00" Value="0.2" />
+                                            <LinearDoubleKeyFrame KeyTime="0:0:0.18" Value="1.25" />
+                                            <LinearDoubleKeyFrame KeyTime="0:0:0.30" Value="1.0" />
+                                        </DoubleAnimationUsingKeyFrames>
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </DataTrigger.EnterActions>
+                        </DataTrigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <DataTemplate DataType="{x:Type vm:ProgressViewModel}">
         <DockPanel>
-            <TextBlock DockPanel.Dock="Bottom" Text="{Binding StatusMessage}" Foreground="#F1DB94" Style="{StaticResource ProgressText}" />
+            <TextBlock DockPanel.Dock="Bottom" Text="{Binding StatusMessage}" Foreground="#E5B94E"
+                       FontFamily="Consolas" FontSize="13" Margin="0,10,0,0" Style="{StaticResource ProgressText}" />
             <TabControl Style="{StaticResource ProgressTabs}">
+                <!-- Вкладка 1: Візуальне дерево навичок (ліворуч) + опис і кнопка «Відкрити» (праворуч) -->
                 <TabItem Header="Дерево навичок">
                     <DockPanel>
-                        <TextBlock DockPanel.Dock="Top" Text="{Binding SkillPoints, StringFormat='Очки навичок: {0}'}" Foreground="#F1DB94" FontSize="22" Margin="0,0,0,12" />
-                        <ScrollViewer VerticalScrollBarVisibility="Auto">
-                            <ItemsControl ItemsSource="{Binding Skills}">
-                                <ItemsControl.ItemTemplate><DataTemplate>
-                                    <Border Style="{StaticResource SkillCard}">
-                                        <StackPanel>
-                                            <TextBlock Text="{Binding Skill.Name}" FontSize="20" FontWeight="Bold" Style="{StaticResource ProgressText}" />
-                                            <TextBlock Text="{Binding State}" FontWeight="Bold" Style="{StaticResource ProgressText}" />
-                                            <TextBlock Text="{Binding Skill.Description}" Style="{StaticResource ProgressText}" />
-                                            <TextBlock Text="{Binding Skill.Cost, StringFormat='Вартість: {0} очок'}" Style="{StaticResource ProgressText}" />
-                                            <TextBlock Text="{Binding Prerequisites, StringFormat='Попередні навички: {0}'}" Style="{StaticResource ProgressText}" />
-                                            <TextBlock Text="{Binding Hint}" Style="{StaticResource ProgressText}" />
-                                            <Button Content="Вивчити" Style="{StaticResource MapAction}" HorizontalAlignment="Left"
-                                                    Command="{Binding DataContext.LearnCommand, RelativeSource={RelativeSource AncestorType=TabControl}}" CommandParameter="{Binding}" />
-                                        </StackPanel>
-                                    </Border>
-                                </DataTemplate></ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                        </ScrollViewer>
+                        <Grid DockPanel.Dock="Top" Margin="0,0,0,12">
+                            <TextBlock Text="{Binding SkillPoints, StringFormat='Очки навичок: {0}'}"
+                                       Foreground="#E5B94E" FontFamily="Consolas" FontSize="17" FontWeight="Bold"
+                                       HorizontalAlignment="Left" VerticalAlignment="Center" />
+                            <TextBlock Text="Натисніть на іконку навички, щоб переглянути опис"
+                                       Foreground="#878D99" FontFamily="Consolas" FontSize="12"
+                                       HorizontalAlignment="Right" VerticalAlignment="Center" />
+                        </Grid>
+
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="1.35*" />
+                                <ColumnDefinition Width="22" />
+                                <ColumnDefinition Width="1*" />
+                            </Grid.ColumnDefinitions>
+
+                            <!-- Ліворуч: дерево навичок на полотні -->
+                            <Border Grid.Column="0" Background="#090A0C" Padding="2">
+                                <Border Background="#121418" BorderBrush="#2D313B" BorderThickness="2" Padding="12">
+                                    <Viewbox Stretch="Uniform" StretchDirection="DownOnly">
+                                        <Grid Width="480" Height="340">
+                                            <!-- Гілки дерева між батьківською та дочірніми навичками -->
+                                            <ItemsControl ItemsSource="{Binding SkillEdges}">
+                                                <ItemsControl.ItemsPanel>
+                                                    <ItemsPanelTemplate>
+                                                        <Canvas Width="480" Height="340" />
+                                                    </ItemsPanelTemplate>
+                                                </ItemsControl.ItemsPanel>
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <Line X1="{Binding X1}" Y1="{Binding Y1}"
+                                                              X2="{Binding X2}" Y2="{Binding Y2}"
+                                                              StrokeThickness="4">
+                                                            <Line.Style>
+                                                                <Style TargetType="Line">
+                                                                    <Setter Property="Stroke" Value="#343844" />
+                                                                    <Setter Property="StrokeDashArray" Value="3 2" />
+                                                                    <Style.Triggers>
+                                                                        <DataTrigger Binding="{Binding IsParentUnlocked}" Value="True">
+                                                                            <Setter Property="Stroke" Value="#E5B94E" />
+                                                                            <Setter Property="StrokeDashArray" Value="{x:Null}" />
+                                                                        </DataTrigger>
+                                                                        <DataTrigger Binding="{Binding IsBothUnlocked}" Value="True">
+                                                                            <Setter Property="Stroke" Value="#6AD07E" />
+                                                                            <Setter Property="StrokeDashArray" Value="{x:Null}" />
+                                                                        </DataTrigger>
+                                                                    </Style.Triggers>
+                                                                </Style>
+                                                            </Line.Style>
+                                                        </Line>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+
+                                            <!-- Іконки-вузли навичок -->
+                                            <ItemsControl x:Name="SkillTreeNodes" ItemsSource="{Binding Skills}">
+                                                <ItemsControl.ItemsPanel>
+                                                    <ItemsPanelTemplate>
+                                                        <Canvas Width="480" Height="340" />
+                                                    </ItemsPanelTemplate>
+                                                </ItemsControl.ItemsPanel>
+                                                <ItemsControl.ItemContainerStyle>
+                                                    <Style TargetType="ContentPresenter">
+                                                        <Setter Property="Canvas.Left" Value="{Binding X}" />
+                                                        <Setter Property="Canvas.Top" Value="{Binding Y}" />
+                                                    </Style>
+                                                </ItemsControl.ItemContainerStyle>
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <Button Style="{StaticResource SkillTreeNodeButton}"
+                                                                Command="{Binding DataContext.SelectSkillCommand, RelativeSource={RelativeSource AncestorType=TabControl}}"
+                                                                CommandParameter="{Binding}"
+                                                                ToolTip="{Binding Skill.Description}"
+                                                                AutomationProperties.Name="{Binding Skill.Name}" />
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </Grid>
+                                    </Viewbox>
+                                </Border>
+                            </Border>
+
+                            <!-- Вертикальний розділювач -->
+                            <Rectangle Grid.Column="1" Width="2" Fill="#2D313B" HorizontalAlignment="Center" />
+
+                            <!-- Праворуч: деталі вибраної навички + кнопка «Відкрити» -->
+                            <DockPanel Grid.Column="2" Visibility="{Binding HasSelectedSkill, Converter={StaticResource BooleanToVisibility}}">
+                                <Button x:Name="LearnSkillButton" DockPanel.Dock="Bottom"
+                                        Command="{Binding LearnCommand}"
+                                        CommandParameter="{Binding SelectedSkill}"
+                                        Margin="0,14,0,0">
+                                    <Button.Style>
+                                        <Style TargetType="Button" BasedOn="{StaticResource MapAction}">
+                                            <Setter Property="Content" Value="Відкрити" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding SelectedSkill.IsUnlocked}" Value="True">
+                                                    <Setter Property="Content" Value="Відкрито" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Button.Style>
+                                </Button>
+
+                                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                    <StackPanel>
+                                        <!-- Шапка навички -->
+                                        <Grid Margin="0,0,0,14">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="72" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+
+                                            <Border Grid.Column="0" Width="62" Height="62" Background="#090A0C" Padding="2"
+                                                    HorizontalAlignment="Left" VerticalAlignment="Center">
+                                                <Border Background="#111317" BorderThickness="2,2,0,0" BorderBrush="#0B0C0F">
+                                                    <Border BorderThickness="0,0,2,2" BorderBrush="#2E323D">
+                                                        <Image Source="{Binding SelectedSkill.Skill, Converter={StaticResource SkillIcon}}"
+                                                               Width="44" Height="44" Stretch="Uniform"
+                                                               RenderOptions.BitmapScalingMode="NearestNeighbor" />
+                                                    </Border>
+                                                </Border>
+                                            </Border>
+
+                                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="4,0,0,0">
+                                                <TextBlock Text="{Binding SelectedSkill.Skill.Name}"
+                                                           Foreground="#F3EBD8" FontFamily="Consolas"
+                                                           FontSize="17" FontWeight="Bold" TextWrapping="Wrap" />
+                                                <TextBlock Text="{Binding SelectedSkill.State}" FontFamily="Consolas"
+                                                           FontSize="13" FontWeight="Bold" Margin="0,4,0,0">
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="TextBlock">
+                                                            <Setter Property="Foreground" Value="#8E94A0" />
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding SelectedSkill.State}" Value="Доступна">
+                                                                    <Setter Property="Foreground" Value="#E5B94E" />
+                                                                </DataTrigger>
+                                                                <DataTrigger Binding="{Binding SelectedSkill.State}" Value="Вивчена">
+                                                                    <Setter Property="Foreground" Value="#7FE08B" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
+                                            </StackPanel>
+                                        </Grid>
+
+                                        <Rectangle Height="2" Fill="#2D313B" Margin="0,0,0,12" />
+
+                                        <TextBlock Text="ЩО ДАЄ" Foreground="#878D99" FontFamily="Consolas"
+                                                   FontSize="11" FontWeight="Bold" Margin="0,0,0,4" />
+                                        <TextBlock Text="{Binding SelectedSkill.Skill.Description}"
+                                                   Foreground="#E4E7EE" FontSize="14" TextWrapping="Wrap" Margin="0,0,0,14" />
+
+                                        <TextBlock Text="ВИМОГИ" Foreground="#878D99" FontFamily="Consolas"
+                                                   FontSize="11" FontWeight="Bold" Margin="0,0,0,6" />
+                                        <TextBlock Foreground="#E5B94E" FontFamily="Consolas" FontSize="13" FontWeight="Bold" Margin="0,0,0,4">
+                                            <Run Text="Вартість: " />
+                                            <Run Text="{Binding SelectedSkill.Skill.Cost, Mode=OneWay}" />
+                                            <Run Text=" оч." />
+                                        </TextBlock>
+                                        <TextBlock Foreground="#C8CDD6" FontSize="13" TextWrapping="Wrap" Margin="0,0,0,10">
+                                            <Run Text="Потрібно: " Foreground="#878D99" />
+                                            <Run Text="{Binding SelectedSkill.Prerequisites, Mode=OneWay}" />
+                                        </TextBlock>
+
+                                        <TextBlock Text="{Binding SelectedSkill.Hint}" Foreground="#989EA9"
+                                                   FontFamily="Consolas" FontSize="12" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                </ScrollViewer>
+                            </DockPanel>
+                        </Grid>
                     </DockPanel>
                 </TabItem>
+
                 <TabItem Header="Завдання">
                     <ScrollViewer VerticalScrollBarVisibility="Auto">
                         <ItemsControl ItemsSource="{Binding Quests}">
                             <ItemsControl.ItemTemplate><DataTemplate>
                                 <Border Style="{StaticResource ProgressCard}">
                                     <StackPanel>
-                                        <TextBlock Text="{Binding Quest.Title}" FontSize="20" FontWeight="Bold" Style="{StaticResource ProgressText}" />
-                                        <TextBlock Text="{Binding Quest.Description}" Style="{StaticResource ProgressText}" />
-                                        <TextBlock Text="{Binding State}" Style="{StaticResource ProgressText}" />
-                                        <ProgressBar Minimum="0" Maximum="{Binding Quest.Target}" Value="{Binding Progress, Mode=OneWay}" Height="16" Margin="0,8" />
-                                        <TextBlock Style="{StaticResource ProgressText}"><Run Text="{Binding Progress, Mode=OneWay}" /><Run Text=" / " /><Run Text="{Binding Quest.Target, Mode=OneWay}" /></TextBlock>
-                                        <TextBlock Style="{StaticResource ProgressText}"><Run Text="Нагорода: " /><Run Text="{Binding Quest.RewardGold, Mode=OneWay}" /><Run Text=" золота, " /><Run Text="{Binding Quest.RewardExperience, Mode=OneWay}" /><Run Text=" досвіду" /></TextBlock>
-                                        <Button Content="Отримати нагороду" Style="{StaticResource MapAction}" HorizontalAlignment="Left"
+                                        <TextBlock Text="{Binding Quest.Title}" FontFamily="Consolas" FontSize="18" FontWeight="Bold" Style="{StaticResource ProgressText}" />
+                                        <TextBlock Text="{Binding Quest.Description}" Foreground="#C8CDD6" Style="{StaticResource ProgressText}" />
+                                        <TextBlock Text="{Binding State}" Foreground="#E5B94E" FontFamily="Consolas" FontSize="13" Style="{StaticResource ProgressText}" />
+                                        <ProgressBar Minimum="0" Maximum="{Binding Quest.Target}" Value="{Binding Progress, Mode=OneWay}" Height="12" Margin="0,8" Foreground="#E5B94E" Background="#121418" BorderThickness="0" />
+                                        <TextBlock FontFamily="Consolas" Style="{StaticResource ProgressText}"><Run Text="{Binding Progress, Mode=OneWay}" /><Run Text=" / " /><Run Text="{Binding Quest.Target, Mode=OneWay}" /></TextBlock>
+                                        <TextBlock FontFamily="Consolas" Foreground="#989EA9" Style="{StaticResource ProgressText}"><Run Text="Нагорода: " /><Run Text="{Binding Quest.RewardGold, Mode=OneWay}" Foreground="#E5B94E" /><Run Text=" золота, " /><Run Text="{Binding Quest.RewardExperience, Mode=OneWay}" Foreground="#7FE08B" /><Run Text=" досвіду" /></TextBlock>
+                                        <Button Content="Отримати нагороду" Style="{StaticResource MapAction}" HorizontalAlignment="Left" Margin="0,8,0,0"
                                                 Command="{Binding DataContext.ClaimRewardCommand, RelativeSource={RelativeSource AncestorType=TabControl}}" CommandParameter="{Binding}" />
                                     </StackPanel>
                                 </Border>
@@ -119,16 +422,17 @@
                         </ItemsControl>
                     </ScrollViewer>
                 </TabItem>
+
                 <TabItem Header="Досягнення">
                     <ScrollViewer VerticalScrollBarVisibility="Auto">
                         <ItemsControl ItemsSource="{Binding Achievements}">
                             <ItemsControl.ItemTemplate><DataTemplate>
                                 <Border Style="{StaticResource ProgressCard}">
                                     <StackPanel>
-                                        <TextBlock Text="{Binding Achievement.Title}" FontSize="20" FontWeight="Bold" Style="{StaticResource ProgressText}" />
-                                        <TextBlock Text="{Binding Achievement.Condition}" Style="{StaticResource ProgressText}" />
-                                        <TextBlock Text="{Binding State}" FontWeight="Bold" Style="{StaticResource ProgressText}" />
-                                        <TextBlock Text="{Binding Date}" Style="{StaticResource ProgressText}" />
+                                        <TextBlock Text="{Binding Achievement.Title}" FontFamily="Consolas" FontSize="18" FontWeight="Bold" Style="{StaticResource ProgressText}" />
+                                        <TextBlock Text="{Binding Achievement.Condition}" Foreground="#C8CDD6" Style="{StaticResource ProgressText}" />
+                                        <TextBlock Text="{Binding State}" Foreground="#E5B94E" FontFamily="Consolas" FontWeight="Bold" Style="{StaticResource ProgressText}" />
+                                        <TextBlock Text="{Binding Date}" Foreground="#989EA9" FontFamily="Consolas" FontSize="12" Style="{StaticResource ProgressText}" />
                                     </StackPanel>
                                 </Border>
                             </DataTemplate></ItemsControl.ItemTemplate>

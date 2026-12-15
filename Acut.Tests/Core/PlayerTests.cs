@@ -173,4 +173,31 @@ public class PlayerTests
         Assert.Equal(200, player.Gold);
     }
 
+    [Fact]
+    public void LevelUpAndStatUpgrades_GrantOnePointPerLevelAndAddThreeToChosenStat()
+    {
+        var player = CreatePlayer();
+        Assert.Equal(0, player.StatPoints);
+        Assert.False(player.UpgradeAttack());
+        Assert.False(player.UpgradeDefense());
+
+        // 2 підняття рівня = 2 очки статів
+        player.LevelUp();
+        player.LevelUp();
+        Assert.Equal(2, player.StatPoints);
+
+        var attackBefore = player.AttackPower;
+        var defenseBefore = player.Defense;
+
+        Assert.True(player.UpgradeAttack());
+        Assert.Equal(attackBefore + 3, player.AttackPower);
+        Assert.Equal(1, player.StatPoints);
+
+        Assert.True(player.UpgradeDefense());
+        Assert.Equal(defenseBefore + 3, player.Defense);
+        Assert.Equal(0, player.StatPoints);
+
+        Assert.False(player.UpgradeAttack());
+        Assert.False(player.UpgradeDefense());
+    }
 }

@@ -3,7 +3,7 @@ namespace Acut.Core.Domain.Items;
 /// <summary>Предмет каталогу. Id — ItemId із таблиці ItemDefinition.</summary>
 public abstract class Item : IEquatable<Item>
 {
-    protected Item(int id, string name, string description, int price, int level = 1)
+    protected Item(int id, string name, string description, int price, int level = 1, bool soldInShop = true)
     {
         if (string.IsNullOrWhiteSpace(name))
             throw new ArgumentException("Назва предмета не може бути порожньою.", nameof(name));
@@ -15,6 +15,7 @@ public abstract class Item : IEquatable<Item>
         Description = description ?? string.Empty;
         Price = price;
         Level = level;
+        SoldInShop = soldInShop;
     }
 
     public int Id { get; }
@@ -22,6 +23,7 @@ public abstract class Item : IEquatable<Item>
     public string Description { get; }
     public int Price { get; }
     public int Level { get; protected set; }
+    public bool SoldInShop { get; }
     public virtual int MaxLevel => GameConfig.MaxItemLevel;
     public virtual int UpgradeCost => Price * Level;
     public bool CanUpgrade => Level < MaxLevel;

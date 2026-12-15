@@ -1,7 +1,9 @@
 <UserControl x:Class="acut.Views.BattleView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:conv="clr-namespace:acut.Converters">
     <UserControl.Resources>
+        <conv:MarketItemIconConverter x:Key="MarketItemIcon" />
         <!-- Анімація випаду героя вперед при атаці -->
         <Storyboard x:Key="PlayerAttackStoryboard">
             <DoubleAnimationUsingKeyFrames Storyboard.TargetName="PlayerMoveTransform"
@@ -51,7 +53,12 @@
             <!-- Панель HP ворога -->
             <Border Style="{StaticResource BattlePanel}" VerticalAlignment="Top">
                 <StackPanel>
-                    <TextBlock Text="{Binding EnemyName}" Style="{StaticResource BattleHeading}" />
+                    <DockPanel>
+                        <TextBlock DockPanel.Dock="Right"
+                                   Text="{Binding EnemyLevel, StringFormat='LVL {0}'}"
+                                   Style="{StaticResource BattleText}" />
+                        <TextBlock Text="{Binding EnemyName}" Style="{StaticResource BattleHeading}" />
+                    </DockPanel>
                     <ProgressBar x:Name="EnemyHealthBar"
                                  Height="18"
                                  Foreground="#389E4A"
@@ -60,12 +67,18 @@
                                  Maximum="{Binding EnemyMaxHealth, Mode=OneWay}"
                                  Value="{Binding EnemyHealth, Mode=OneWay}"
                                  Margin="0,8" />
-                    <TextBlock Style="{StaticResource BattleText}">
-                        <Run Text="{Binding EnemyHealth, Mode=OneWay}" />
-                        <Run Text=" / " />
-                        <Run Text="{Binding EnemyMaxHealth, Mode=OneWay}" />
-                        <Run Text=" HP" />
-                    </TextBlock>
+                    <DockPanel>
+                        <TextBlock DockPanel.Dock="Right" FontFamily="Consolas" FontSize="13" Foreground="#B7BCC6" VerticalAlignment="Center">
+                            <Run Text="АТК " Foreground="#8E94A0" /><Run Text="{Binding EnemyAttack, Mode=OneWay}" Foreground="#F0BD77" FontWeight="Bold" />
+                            <Run Text=" · ЗАХ " Foreground="#8E94A0" /><Run Text="{Binding EnemyDefense, Mode=OneWay}" Foreground="#8CC4F0" FontWeight="Bold" />
+                        </TextBlock>
+                        <TextBlock Style="{StaticResource BattleText}">
+                            <Run Text="{Binding EnemyHealth, Mode=OneWay}" />
+                            <Run Text=" / " />
+                            <Run Text="{Binding EnemyMaxHealth, Mode=OneWay}" />
+                            <Run Text=" HP" />
+                        </TextBlock>
+                    </DockPanel>
                 </StackPanel>
             </Border>
 
@@ -140,12 +153,21 @@
                                  Maximum="{Binding PlayerMaxHealth, Mode=OneWay}"
                                  Value="{Binding PlayerHealth, Mode=OneWay}"
                                  Margin="0,8" />
-                    <TextBlock Style="{StaticResource BattleText}">
-                        <Run Text="{Binding PlayerHealth, Mode=OneWay}" />
-                        <Run Text=" / " />
-                        <Run Text="{Binding PlayerMaxHealth, Mode=OneWay}" />
-                        <Run Text=" HP" />
-                    </TextBlock>
+                    <DockPanel>
+                        <TextBlock DockPanel.Dock="Right" FontFamily="Consolas" FontSize="13" Foreground="#B7BCC6" VerticalAlignment="Center">
+                            <Run Text="АТК " Foreground="#8E94A0" /><Run Text="{Binding PlayerTotalAttack, Mode=OneWay}" Foreground="#F0BD77" FontWeight="Bold" />
+                            <Run Text=" · ЗАХ " Foreground="#8E94A0" /><Run Text="{Binding PlayerTotalDefense, Mode=OneWay}" Foreground="#8CC4F0" FontWeight="Bold" />
+                        </TextBlock>
+                        <TextBlock Style="{StaticResource BattleText}">
+                            <Run Text="{Binding PlayerHealth, Mode=OneWay}" />
+                            <Run Text=" / " />
+                            <Run Text="{Binding PlayerMaxHealth, Mode=OneWay}" />
+                            <Run Text=" HP" />
+                        </TextBlock>
+                    </DockPanel>
+                    <TextBlock Text="{Binding ActiveBuffsText}"
+                               Foreground="#E5B94E" FontFamily="Consolas" FontSize="14" FontWeight="Bold"
+                               Visibility="{Binding ActiveBuffsText, Converter={StaticResource NullOrEmptyToVisibility}}" />
                 </StackPanel>
             </Border>
         </Grid>
@@ -214,15 +236,40 @@
                           Grid.Row="1"
                           ItemsSource="{Binding Items}"
                           SelectedItem="{Binding SelectedItem}"
-                          Margin="0,10,0,0"
-                          Padding="8,5">
+                          Style="{StaticResource BattlePotionPicker}"
+                          Margin="0,10,0,0">
                     <ComboBox.ItemTemplate>
                         <DataTemplate>
-                            <TextBlock>
-                                <Run Text="{Binding Item.Name, Mode=OneWay}" />
-                                <Run Text=" x" />
-                                <Run Text="{Binding Quantity, Mode=OneWay}" />
-                            </TextBlock>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="40" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+
+                                <Border Grid.Column="0" Width="34" Height="34" Background="#090A0C" Padding="1"
+                                        HorizontalAlignment="Left" VerticalAlignment="Center">
+                                    <Border Background="#111317" BorderBrush="#2E323D" BorderThickness="1">
+                                        <Image Source="{Binding Item.Name, Converter={StaticResource MarketItemIcon}}"
+                                               Width="26" Height="26" Stretch="Uniform"
+                                               RenderOptions.BitmapScalingMode="NearestNeighbor" />
+                                    </Border>
+                                </Border>
+
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="4,0,8,0">
+                                    <TextBlock Text="{Binding Item.Name, Mode=OneWay}"
+                                               Foreground="#F3EBD8" FontFamily="Consolas" FontSize="13" FontWeight="Bold"
+                                               TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Text="{Binding Item.Description, Mode=OneWay}"
+                                               Foreground="#8E94A0" FontSize="11"
+                                               TextTrimming="CharacterEllipsis" />
+                                </StackPanel>
+
+                                <TextBlock Grid.Column="2" Foreground="#E5B94E" FontFamily="Consolas"
+                                           FontSize="13" FontWeight="Bold" VerticalAlignment="Center">
+                                    <Run Text="x" /><Run Text="{Binding Quantity, Mode=OneWay}" />
+                                </TextBlock>
+                            </Grid>
                         </DataTemplate>
                     </ComboBox.ItemTemplate>
                 </ComboBox>

@@ -33,13 +33,15 @@ internal static class CatalogMapper
         var description = r.GetStr("Description");
         var price = r.GetInt("Price");
         var kind = r.GetStr("Kind");
+        var soldInShop = r.GetInt("SoldInShop") != 0;
 
         return kind switch
         {
             "Potion" => new Potion(id, name, description, price,
-                Enum.Parse<PotionEffect>(r.GetStr("PotionEffect")), r.GetInt("EffectValue")),
-            "Weapon" => new Weapon(id, name, description, price, r.GetInt("BonusAttack")),
-            "Armor" => new Armor(id, name, description, price, r.GetInt("BonusDefense")),
+                Enum.Parse<PotionEffect>(r.GetStr("PotionEffect")), r.GetInt("EffectValue"), soldInShop: soldInShop),
+            "Weapon" => new Weapon(id, name, description, price, r.GetInt("BonusAttack"), soldInShop: soldInShop),
+            "Armor" => new Armor(id, name, description, price, r.GetInt("BonusDefense"), soldInShop: soldInShop),
+            "Material" => new Material(id, name, description, price, soldInShop: soldInShop),
             _ => throw new InvalidDataException($"Невідомий вид предмета «{kind}» (ItemId = {id}).")
         };
     }
@@ -59,7 +61,8 @@ internal static class CatalogMapper
     public static EnemyDefinition ReadEnemy(SqliteDataReader r) => new(
         r.GetInt("EnemyId"), r.GetEnum<EnemyType>("EnemyType"), r.GetStr("Name"),
         r.GetInt("MaxHealth"), r.GetInt("AttackPower"), r.GetInt("Defense"),
-        r.GetInt("RewardGold"), r.GetInt("RewardExperience"), r.GetEnum<StrategyType>("StrategyType"));
+        r.GetInt("RewardGold"), r.GetInt("RewardExperience"), r.GetEnum<StrategyType>("StrategyType"),
+        Level: r.GetInt("Level"));
 
     /// <summary>Ціни в БД зберігаються в сотих, у домені - decimal.</summary>
     public static Stock ReadStock(SqliteDataReader r) => new(

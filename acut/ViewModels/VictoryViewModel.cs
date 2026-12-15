@@ -1,3 +1,4 @@
+using Acut.Core.Domain.Combat;
 using Acut.Core.Services;
 using acut.Services;
 using Microsoft.Extensions.Logging;
@@ -38,6 +39,8 @@ public sealed class VictoryViewModel : ViewModelBase
     public string EnemyName { get; }
     public string RewardGold { get; }
     public string RewardExperience { get; }
+    public IReadOnlyList<LootReward> Loot => _session.LastBattleLoot;
+    public bool HasLoot => IsVictory && Loot.Count > 0;
     public string Description => IsVictory ? "ВАШІ НАГОРОДИ" : "Можна повернутися до міста й підготуватися до нового бою.";
     public int Level => _session.Player.Level;
     public string StatusMessage { get => _statusMessage; private set => SetProperty(ref _statusMessage, value); }
