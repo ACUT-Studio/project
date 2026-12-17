@@ -40,6 +40,7 @@ public partial class App : Application
             _services.GetRequiredService<DatabaseInitializer>().Initialize();
 
             _services.GetRequiredService<MainWindow>().Show();
+            _services.GetRequiredService<AudioService>();
             _services.GetRequiredService<NavigationService>().NavigateTo<MainMenuViewModel>();
 
             logger.LogInformation("AcutStudio startup completed");
@@ -76,7 +77,10 @@ public partial class App : Application
         services.AddSingleton<SaveManager>();
 
         // UI-сервіси
+        services.AddSingleton<SettingsService>(sp =>
+            new SettingsService(logger: sp.GetRequiredService<ILogger<SettingsService>>()));
         services.AddSingleton<NavigationService>();
+        services.AddSingleton<AudioService>();
         services.AddSingleton<DialogService>();
         services.AddSingleton<AutoSaveService>();
 

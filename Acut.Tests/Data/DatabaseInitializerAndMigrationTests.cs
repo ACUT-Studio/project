@@ -22,8 +22,8 @@ public sealed class DatabaseInitializerAndMigrationTests
 
         Assert.Equal(DatabaseInitializer.CurrentSchemaVersion, version);
         Assert.Equal(6, db.Catalog.GetBuildingTypes().Count);
-        Assert.Equal(7, db.Catalog.GetItems().Count);
-        Assert.Equal(4, db.Catalog.GetEnemies().Count);
+        Assert.Equal(18, db.Catalog.GetItems().Count);
+        Assert.Equal(10, db.Catalog.GetEnemies().Count);
     }
 
     [Fact]

@@ -25,7 +25,7 @@ INSERT INTO BuildingType
 -- Безкоштовний лісопил і дерево на одну шахту; золото й камінь виробляються в місті.
 INSERT INTO EconomySettings (Id, StartingGold, StartingWood, StartingStone, StartingBuildingTypeId)
 VALUES (1, 0, 150, 0, 3);
--- Предмети
+-- Предмети (базовий набір; алхімічні інгредієнти, зілля бафів і SoldInShop додає migration_006.sql)
 INSERT INTO ItemDefinition
     (ItemId, Kind, Name, Description, Price, BonusAttack, BonusDefense, PotionEffect, EffectValue) VALUES
     (1, 'Potion', 'Мале зілля лікування',   'Відновлює 25 здоров''я.',  30,  0, 0, 'Heal', 25),
@@ -36,7 +36,7 @@ INSERT INTO ItemDefinition
     (6, 'Armor',  'Шкіряна броня',          'Додає 3 до захисту.',      120, 0, 3, NULL, 0),
     (7, 'Armor',  'Залізна броня',          'Додає 8 до захисту.',      350, 0, 8, NULL, 0);
 
--- Рецепти крафту зілля
+-- Рецепти крафту зілля (оновлюються в migration_006.sql)
 INSERT INTO Recipe (RecipeId, Name, ResultItemId) VALUES
     (1, 'Велике зілля лікування', 2),
     (2, 'Еліксир відновлення',    3);
@@ -65,9 +65,10 @@ INSERT INTO AchievementDefinition (AchievementId, Title, Condition, EventType, T
 -- Вороги
 INSERT INTO EnemyDefinition
     (EnemyId, EnemyType, Name, MaxHealth, AttackPower, Defense, RewardGold, RewardExperience, StrategyType) VALUES
-    (1, 'Goblin', 'Гоблін',           30,  6,  1, 20,  15,  'Aggressive'),
-    (2, 'Wolf',   'Вовк',             45,  9,  2, 30,  25,  'Balanced'),
-    (3, 'Bandit', 'Бандит',           60,  11, 4, 50,  40,  'Defensive'),
+    (0, 'Goblin', 'Слизь',               20,  4, 0,  12,  10, 'Aggressive'),
+    (1, 'Goblin', 'Гоблін',              30,  6, 1,  20,  15, 'Aggressive'),
+    (2, 'Wolf',   'Вовк',                45,  9, 2,  30,  25, 'Balanced'),
+    (3, 'Bandit', 'Бандит',              60, 11, 4,  50,  40, 'Defensive'),
     (4, 'Boss',   'Ватажок розбійників', 150, 18, 8, 200, 150, 'Balanced');
 
 -- Акції (ціни в сотих)

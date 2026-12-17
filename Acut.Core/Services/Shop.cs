@@ -11,7 +11,7 @@ public sealed class Shop
     public Shop(ICatalogRepository catalog, GameEventDispatcher? dispatcher = null)
     {
         ArgumentNullException.ThrowIfNull(catalog);
-        Assortment = catalog.GetItems().ToList();
+        Assortment = catalog.GetItems().Where(i => i.SoldInShop).ToList();
         Dispatcher = dispatcher;
     }
 
@@ -29,6 +29,7 @@ public sealed class Shop
         ArgumentNullException.ThrowIfNull(player);
 
         if (IsAccessible?.Invoke() == false) return false;
+        if (!item.SoldInShop) return false;
         var shopItem = Assortment.FirstOrDefault(i => i.Id == item.Id) ?? item;
         if (!player.Inventory.CanAddItem(shopItem))
             return false;

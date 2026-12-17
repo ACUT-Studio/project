@@ -4,8 +4,8 @@ public sealed class Armor : Item
 {
     private readonly int _baseBonusDefense;
 
-    public Armor(int id, string name, string description, int price, int bonusDefense, int level = 1)
-        : base(id, name, description, price, level)
+    public Armor(int id, string name, string description, int price, int bonusDefense, int level = 1, bool soldInShop = true)
+        : base(id, name, description, price, level, soldInShop)
     {
         _baseBonusDefense = bonusDefense;
         BonusDefense = bonusDefense * level;
@@ -15,5 +15,5 @@ public sealed class Armor : Item
 
     protected override void OnLevelChanged() => BonusDefense = _baseBonusDefense * Level;
 
-    public override Item Clone() => new Armor(Id, Name, Description, Price, _baseBonusDefense, Level);
+    public override Item Clone() => new Armor(Id, Name, Description, Price, _baseBonusDefense, Level, SoldInShop);
 }

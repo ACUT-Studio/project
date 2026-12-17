@@ -12,7 +12,7 @@
             <Grid Width="1920" Height="1080">
              
 
-                <StackPanel Width="280" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="160,390,0,0">
+                <StackPanel Width="340" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="120,370,0,0">
                     <Button Content="ПРОДОВЖИТИ" Command="{Binding ContinueCommand}" Style="{StaticResource MainMenuAction}" />
                     <Button Content="НОВА ГРА" Command="{Binding NewGameCommand}" Style="{StaticResource MainMenuAction}" />
                     <Button Content="НАЛАШТУВАННЯ" Command="{Binding SettingsCommand}" Style="{StaticResource MainMenuAction}" />

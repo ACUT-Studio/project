@@ -52,6 +52,7 @@ public sealed class GameSession
     public GameEventDispatcher Dispatcher { get; }
     public Battle? ActiveBattle { get; private set; }
     public int? LastDefeatPenalty { get; private set; }
+    public IReadOnlyList<LootReward> LastBattleLoot { get; private set; } = [];
 
     /// <summary>Створює нову гру: гравець, каталог навичок/завдань/досягнень, місто, біржа. Завершується у стані City.</summary>
     /// <exception cref="GameRuleException">Некоректне ім'я персонажа.</exception>
@@ -146,6 +147,7 @@ public sealed class GameSession
 
         ChangeState(GameState.Battle);
         LastDefeatPenalty = null;
+        LastBattleLoot = [];
         ActiveBattle = new Battle(Player, enemy, Dispatcher);
         ActiveBattle.Start();
         _logger.LogInformation(
@@ -155,8 +157,11 @@ public sealed class GameSession
     }
 
     /// <summary>Нараховує результат рівно один раз. Повторний виклик лише повторює спробу збереження.</summary>
-    public void FinishBattle()
+    public void FinishBattle() => FinishBattle(Random.Shared);
+
+    public void FinishBattle(Random random)
     {
+        ArgumentNullException.ThrowIfNull(random);
         if (CurrentState is GameState.Victory or GameState.Defeat)
         {
             _logger.LogDebug(
@@ -178,11 +183,19 @@ public sealed class GameSession
             var levelBefore = Player.Level;
             Player.AddGold(ActiveBattle.Enemy.RewardGold);
             Player.GainExperience(ActiveBattle.Enemy.RewardExperience);
+            var loot = new List<LootReward>();
+            foreach (var drop in ActiveBattle.Enemy.LootTable)
+            {
+                var qty = drop.RollQuantity(random);
+                if (qty > 0 && Player.Inventory.AddItem(drop.Item.Clone(), qty))
+                    loot.Add(new LootReward(drop.Item.Clone(), qty));
+            }
+            LastBattleLoot = loot;
             ChangeState(GameState.Victory);
             Dispatcher.Publish(new GameEvent(GameEventType.BattleWon, 1));
             _logger.LogInformation(
-                "Battle victory in session {SessionId} against {EnemyName}: +{RewardGold} gold, +{RewardExperience} XP (Player level: {PlayerLevel})",
-                SessionId, ActiveBattle.Enemy.Name, ActiveBattle.Enemy.RewardGold, ActiveBattle.Enemy.RewardExperience, Player.Level);
+                "Battle victory in session {SessionId} against {EnemyName}: +{RewardGold} gold, +{RewardExperience} XP, {LootCount} loot stacks (Player level: {PlayerLevel})",
+                SessionId, ActiveBattle.Enemy.Name, ActiveBattle.Enemy.RewardGold, ActiveBattle.Enemy.RewardExperience, loot.Count, Player.Level);
             if (Player.Level > levelBefore)
             {
                 _logger.LogInformation(
@@ -193,6 +206,7 @@ public sealed class GameSession
         else
         {
             LastDefeatPenalty = Player.Gold / 10;
+            LastBattleLoot = [];
             Player.SpendGold(LastDefeatPenalty.Value);
             Player.Heal(Player.MaxHealth);
             ChangeState(GameState.Defeat);

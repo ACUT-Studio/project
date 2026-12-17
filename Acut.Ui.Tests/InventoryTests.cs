@@ -148,6 +148,82 @@ public sealed class InventoryTests
         Assert.True(city.IsPaused);
     });
 
+    [Fact]
+    public void DeleteItem_RemovesSingleOrWholeStackAndUnequipsLastEquippedItem() => RunSta(() =>
+    {
+        using var services = CreateServices(out var session);
+        var potion = FakeCatalog.SmallHealPotion.Clone();
+        var sword = (Weapon)FakeCatalog.IronSword.Clone();
+        session.Player.Inventory.AddItem(potion, 3);
+        session.Player.Inventory.AddItem(sword, 1);
+        session.Player.EquipItem(sword);
+
+        var vm = services.GetRequiredService<InventoryViewModel>();
+
+        // 1. Видалення 1 зілля зі стаку 3 -> залишається 2, кнопка "Видалити все" активна
+        vm.SelectItemCommand.Execute(vm.Slots[0]);
+        Assert.True(vm.HasMultipleSelected);
+        Assert.Equal("Видалити (1)", vm.DeleteButtonText);
+        Assert.True(vm.DeleteItemCommand.CanExecute(potion));
+        Assert.True(vm.DeleteAllItemCommand.CanExecute(potion));
+
+        vm.DeleteItemCommand.Execute(potion);
+        Assert.Equal(2, session.Player.Inventory.GetQuantity(potion));
+        Assert.Equal(2, vm.SelectedItem!.Quantity);
+
+        // 2. Видалення всього стаку
+        vm.DeleteAllItemCommand.Execute(potion);
+        Assert.Equal(0, session.Player.Inventory.GetQuantity(potion));
+        Assert.Null(vm.SelectedItem);
+        Assert.False(vm.HasSelection);
+        Assert.Equal(1, vm.UsedSlots);
+
+        // 3. Видалення останнього екземпляра вдягнутого меча автоматично знімає його
+        vm.SelectItemCommand.Execute(vm.Slots[0]);
+        Assert.False(vm.HasMultipleSelected);
+        Assert.Equal("Видалити", vm.DeleteButtonText);
+        Assert.False(vm.DeleteAllItemCommand.CanExecute(sword));
+
+        vm.DeleteItemCommand.Execute(sword);
+        Assert.Null(vm.EquippedWeapon);
+        Assert.Equal(session.Player.AttackPower, vm.PlayerAttack);
+        Assert.True(vm.IsEmpty);
+
+        // Повторне додавання того самого меча не вдягає його автоматично
+        session.Player.Inventory.AddItem(FakeCatalog.IronSword.Clone());
+        Assert.Null(session.Player.EquippedWeapon);
+    });
+
+    [Fact]
+    public void StatUpgradeCommands_SpendStatPointsAndBoostAttackOrDefenseByThree() => RunSta(() =>
+    {
+        using var services = CreateServices(out var session);
+        var vm = services.GetRequiredService<InventoryViewModel>();
+        Assert.Equal(0, vm.StatPoints);
+        Assert.False(vm.UpgradeAttackCommand.CanExecute(null));
+        Assert.False(vm.UpgradeDefenseCommand.CanExecute(null));
+
+        session.Player.LevelUp();
+        session.Player.LevelUp();
+        var vm2 = services.GetRequiredService<InventoryViewModel>();
+        Assert.Equal(2, vm2.StatPoints);
+        Assert.True(vm2.UpgradeAttackCommand.CanExecute(null));
+        Assert.True(vm2.UpgradeDefenseCommand.CanExecute(null));
+
+        var atkBefore = vm2.PlayerAttack;
+        var defBefore = vm2.PlayerDefense;
+
+        vm2.UpgradeAttackCommand.Execute(null);
+        Assert.Equal(atkBefore + 3, vm2.PlayerAttack);
+        Assert.Equal(1, vm2.StatPoints);
+
+        vm2.UpgradeDefenseCommand.Execute(null);
+        Assert.Equal(defBefore + 3, vm2.PlayerDefense);
+        Assert.Equal(0, vm2.StatPoints);
+        Assert.False(vm2.UpgradeAttackCommand.CanExecute(null));
+        Assert.False(vm2.UpgradeDefenseCommand.CanExecute(null));
+    });
+
     private static ServiceProvider CreateServices(out GameSession session)
     {
         var catalog = new FakeCatalog();

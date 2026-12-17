@@ -11,6 +11,7 @@
             <ResourceDictionary Source="Styles/CharacterStyles.xaml" />
             <ResourceDictionary Source="Styles/BattleStyles.xaml" />
             <ResourceDictionary Source="Styles/ProgressStyles.xaml" />
+            <ResourceDictionary Source="Styles/SettingsStyles.xaml" />
         </ResourceDictionary.MergedDictionaries>
         <conv:NullOrEmptyToVisibilityConverter x:Key="NullOrEmptyToVisibility" />
 

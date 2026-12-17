@@ -43,7 +43,19 @@
 		<None Remove="Assets\City\city-map-bg.png" />
 		<None Remove="Assets\City\city-map-bgb.png" />
 		<None Remove="Assets\City\empty-plot.png" />
+		<None Remove="Assets\Enemies\AshLord.png" />
+		<None Remove="Assets\Enemies\Bandit.png" />
+		<None Remove="Assets\Enemies\DarkKnight.png" />
+		<None Remove="Assets\Enemies\goblin.png" />
+		<None Remove="Assets\Enemies\LeaderoftheBandits.png" />
+		<None Remove="Assets\Enemies\OrcBerserker.png" />
+		<None Remove="Assets\Enemies\SkeletonWarrior.png" />
 		<None Remove="Assets\Enemies\Sprite-0001-sheet.png" />
+		<None Remove="Assets\Enemies\StoneGolem.png" />
+		<None Remove="Assets\Enemies\wolf.png" />
+		<None Remove="Assets\Items\alchemy-items-sheet.png" />
+		<None Remove="Assets\Items\gear-items-sheet.png" />
+		<None Remove="Assets\Items\market-items-sheet.png" />
 		<None Remove="Assets\main_menu_bg.png" />
 		<Resource Include="Assets\Battle\battle-background.png" />
 		<Resource Include="Assets\Characters\outfit_0-skin_1-attack.png" />
@@ -61,8 +73,26 @@
 		<Resource Include="Assets\Buildings\buildings-atlas.png" />
 		<Resource Include="Assets\City\city-map-bgb.png" />
 		<Resource Include="Assets\City\empty-plot.png" />
+		<Resource Include="Assets\Enemies\AshLord.png" />
+		<Resource Include="Assets\Enemies\Bandit.png" />
+		<Resource Include="Assets\Enemies\DarkKnight.png" />
+		<Resource Include="Assets\Enemies\goblin.png" />
+		<Resource Include="Assets\Enemies\LeaderoftheBandits.png" />
+		<Resource Include="Assets\Enemies\OrcBerserker.png" />
+		<Resource Include="Assets\Enemies\SkeletonWarrior.png" />
 		<Resource Include="Assets\Enemies\Sprite-0001-sheet.png" />
+		<Resource Include="Assets\Enemies\StoneGolem.png" />
+		<Resource Include="Assets\Enemies\wolf.png" />
+		<Resource Include="Assets\Items\alchemy-items-sheet.png" />
+		<Resource Include="Assets\Items\gear-items-sheet.png" />
+		<Resource Include="Assets\Items\market-items-sheet.png" />
 		<Resource Include="Assets\main_menu_bg.png" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<Content Include="Assets\Audio\*.mp3">
+			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+		</Content>
 	</ItemGroup>
 
 </Project>

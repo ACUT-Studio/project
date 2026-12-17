@@ -25,9 +25,12 @@ public sealed class NavigationService : ViewModelBase
         private set => SetProperty(ref _current, value);
     }
 
+    public Type? PreviousViewModelType { get; private set; }
+
     public void NavigateTo<TViewModel>() where TViewModel : ViewModelBase
     {
         var previous = _current;
+        PreviousViewModelType = previous?.GetType();
         _logger.LogDebug(
             "Navigating from {FromView} to {ToView}",
             previous?.GetType().Name ?? "None", typeof(TViewModel).Name);

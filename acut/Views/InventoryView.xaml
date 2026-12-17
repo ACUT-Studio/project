@@ -1,131 +1,254 @@
 <UserControl x:Class="acut.Views.InventoryView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:conv="clr-namespace:acut.Converters">
     <UserControl.Resources>
-        <ResourceDictionary Source="/acut;component/Styles/InventoryStyles.xaml" />
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/acut;component/Styles/InventoryStyles.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+
+            <conv:MarketItemIconConverter x:Key="MarketItemIcon" />
+
+            <DataTemplate x:Key="InventoryItemIconTemplate">
+                <Image Source="{Binding Name, Converter={StaticResource MarketItemIcon}}"
+                       Width="48" Height="48"
+                       Stretch="Uniform"
+                       RenderOptions.BitmapScalingMode="NearestNeighbor" />
+            </DataTemplate>
+        </ResourceDictionary>
     </UserControl.Resources>
+
     <Grid Background="{StaticResource InventoryBackground}">
-        <Grid Margin="24,16">
+        <Grid Margin="20,14">
             <Grid.RowDefinitions>
-                <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
-            <DockPanel Margin="0,0,0,16">
-                <Button DockPanel.Dock="Left" Content="Назад до міста" Command="{Binding BackCommand}"
-                        Style="{StaticResource InventoryAction}" Margin="0,0,24,0" />
-                <TextBlock Text="Інвентар" Style="{StaticResource InventoryTitle}" />
-            </DockPanel>
-            <TextBlock x:Name="PauseNotice" Grid.Row="1" Text="{Binding PauseMessage}" Style="{StaticResource InventoryPauseNotice}" />
-            <Grid Grid.Row="2">
+
+            <!-- Простий верхній рядок у стилі RPG -->
+            <Border Grid.Row="0" BorderBrush="#2D313B" BorderThickness="0,0,0,2" Padding="0,0,0,10" Margin="0,0,0,14">
+                <DockPanel>
+                    <Button DockPanel.Dock="Left" Content="← НАЗАД" Command="{Binding BackCommand}"
+                            Style="{StaticResource InventoryAction}" Margin="0,0,18,0" />
+                    <TextBlock x:Name="PauseNotice" DockPanel.Dock="Right" Text="{Binding PauseMessage}"
+                               Style="{StaticResource InventoryPauseNotice}" Margin="16,0,0,0" />
+                    <TextBlock Text="ІНВЕНТАР" Style="{StaticResource InventoryTitle}" />
+                </DockPanel>
+            </Border>
+
+            <!-- Основна частина -->
+            <Grid Grid.Row="1">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="0.85*" />
-                    <ColumnDefinition Width="1.15*" />
+                    <ColumnDefinition Width="0.82*" />
+                    <ColumnDefinition Width="16" />
+                    <ColumnDefinition Width="1.18*" />
                 </Grid.ColumnDefinitions>
-                <Border Style="{StaticResource InventoryProfile}" Margin="0,0,20,0">
-                    <Grid>
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="*" />
-                            <RowDefinition Height="Auto" />
-                        </Grid.RowDefinitions>
-                        <StackPanel>
-                            <TextBlock Text="{Binding PlayerName}" Style="{StaticResource InventoryTitle}" HorizontalAlignment="Center" />
-                            <TextBlock Text="{Binding PlayerLevel, StringFormat='Рівень {0}'}" Style="{StaticResource InventoryCaption}" HorizontalAlignment="Center" />
-                        </StackPanel>
-                        <Grid Grid.Row="1">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="100" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <StackPanel VerticalAlignment="Center">
-                                <TextBlock Text="БРОНЯ" Style="{StaticResource InventoryEquipmentLabel}" />
-                                <Button x:Name="ArmorSlot" Command="{Binding UnequipArmorCommand}" Style="{StaticResource InventoryEquipmentSlot}"
-                                        ToolTip="{Binding EquippedArmorName}" AutomationProperties.Name="Вдягнута броня · натисніть, щоб зняти">
-                                    <ContentControl Content="{Binding EquippedArmor}" />
-                                </Button>
-                                <TextBlock Text="МЕЧ" Style="{StaticResource InventoryEquipmentLabel}" Margin="0,18,0,4" />
-                                <Button x:Name="WeaponSlot" Command="{Binding UnequipWeaponCommand}" Style="{StaticResource InventoryEquipmentSlot}"
-                                        ToolTip="{Binding EquippedWeaponName}" AutomationProperties.Name="Вдягнутий меч · натисніть, щоб зняти">
-                                    <ContentControl Content="{Binding EquippedWeapon}" />
-                                </Button>
-                            </StackPanel>
-                            <ContentControl x:Name="PlayerAppearance" Grid.Column="1" Content="{Binding Appearance}"
-                                            ContentTemplate="{StaticResource CharacterAppearanceTemplate}" Margin="16" Style="{StaticResource CharacterVisual}" />
+
+                <!-- Ліва панель: герой, 2 слоти екіпірування, рядок характеристик -->
+                <Border Grid.Column="0" Background="#090A0C" Padding="2">
+                    <Border Style="{StaticResource InventoryProfile}">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+
+                            <!-- Ім'я та рівень без зайвих бейджів -->
+                            <DockPanel Grid.Row="0" Margin="0,0,0,8">
+                                <TextBlock DockPanel.Dock="Right" Text="{Binding PlayerLevel, StringFormat='LVL {0}'}"
+                                           Foreground="#E5B94E" FontFamily="Consolas" FontSize="15" FontWeight="Bold" VerticalAlignment="Center" />
+                                <TextBlock Text="{Binding PlayerName}" Style="{StaticResource InventoryTitle}" FontSize="20" />
+                            </DockPanel>
+
+                            <!-- Слоти броні/меча ліворуч + герой на кам'яній підставці -->
+                            <Grid Grid.Row="1">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="86" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="БРОНЯ" Style="{StaticResource InventoryEquipmentLabel}" />
+                                    <Button x:Name="ArmorSlot" Command="{Binding UnequipArmorCommand}" Style="{StaticResource InventoryEquipmentSlot}"
+                                            ToolTip="{Binding EquippedArmorName}" AutomationProperties.Name="Вдягнута броня · натисніть, щоб зняти">
+                                        <ContentControl Content="{Binding EquippedArmor}"
+                                                        ContentTemplate="{StaticResource InventoryItemIconTemplate}" />
+                                    </Button>
+
+                                    <TextBlock Text="МЕЧ" Style="{StaticResource InventoryEquipmentLabel}" Margin="0,18,0,5" />
+                                    <Button x:Name="WeaponSlot" Command="{Binding UnequipWeaponCommand}" Style="{StaticResource InventoryEquipmentSlot}"
+                                            ToolTip="{Binding EquippedWeaponName}" AutomationProperties.Name="Вдягнутий меч · натисніть, щоб зняти">
+                                        <ContentControl Content="{Binding EquippedWeapon}"
+                                                        ContentTemplate="{StaticResource InventoryItemIconTemplate}" />
+                                    </Button>
+                                </StackPanel>
+
+                                <Border Grid.Column="1" Margin="8,4,0,4" Background="#121418" BorderBrush="#090A0C" BorderThickness="2">
+                                    <Grid>
+                                        <!-- Стримана ступінчаста кам'яна підлога замість розмитого світіння -->
+                                        <StackPanel VerticalAlignment="Bottom" Margin="20,0,20,16" IsHitTestVisible="False">
+                                            <Rectangle Height="6" Fill="#2A2E38" Margin="18,0" />
+                                            <Rectangle Height="8" Fill="#1E2129" />
+                                        </StackPanel>
+
+                                        <ContentControl x:Name="PlayerAppearance" Content="{Binding Appearance}"
+                                                        ContentTemplate="{StaticResource CharacterAppearanceTemplate}"
+                                                        Margin="10,12,10,20" Style="{StaticResource CharacterVisual}" />
+                                    </Grid>
+                                </Border>
+                            </Grid>
+
+                            <!-- Таблиця характеристик і прокачка АТК / ЗАХ -->
+                            <Border Grid.Row="2" Background="#121418" BorderBrush="#2D313B" BorderThickness="2" Margin="0,10,0,0" Padding="10,8">
+                                <StackPanel>
+                                    <UniformGrid Columns="3">
+                                        <TextBlock Text="{Binding PlayerHealth, StringFormat='HP {0}'}"
+                                                   Foreground="#E88B8B" FontFamily="Consolas" FontSize="13" FontWeight="Bold" HorizontalAlignment="Center" />
+                                        <TextBlock Text="{Binding PlayerAttack, StringFormat='АТК {0}'}"
+                                                   Foreground="#E5B94E" FontFamily="Consolas" FontSize="13" FontWeight="Bold" HorizontalAlignment="Center" />
+                                        <TextBlock Text="{Binding PlayerDefense, StringFormat='ЗАХ {0}'}"
+                                                   Foreground="#9CC4E4" FontFamily="Consolas" FontSize="13" FontWeight="Bold" HorizontalAlignment="Center" />
+                                    </UniformGrid>
+
+                                    <Rectangle Height="1" Fill="#262A34" Margin="0,8,0,6" />
+
+                                    <DockPanel Margin="0,0,0,6">
+                                        <TextBlock DockPanel.Dock="Right" Text="+3 за очко"
+                                                   Foreground="#7E8492" FontFamily="Consolas" FontSize="11" VerticalAlignment="Center" />
+                                        <TextBlock FontFamily="Consolas" FontSize="12" FontWeight="Bold" Foreground="#C8CDD6" VerticalAlignment="Center">
+                                            <Run Text="Очки статів: " />
+                                            <Run Text="{Binding StatPoints, Mode=OneWay}" Foreground="#E5B94E" />
+                                        </TextBlock>
+                                    </DockPanel>
+
+                                    <UniformGrid Columns="2">
+                                        <Button x:Name="UpgradeAttackButton" Content="{Binding AttackUpgradeButtonText}"
+                                                Command="{Binding UpgradeAttackCommand}"
+                                                Style="{StaticResource InventoryAction}"
+                                                FontSize="12" Padding="8,5" Margin="0,0,4,0" />
+                                        <Button x:Name="UpgradeDefenseButton" Content="{Binding DefenseUpgradeButtonText}"
+                                                Command="{Binding UpgradeDefenseCommand}"
+                                                Style="{StaticResource InventoryAction}"
+                                                FontSize="12" Padding="8,5" Margin="4,0,0,0" />
+                                    </UniformGrid>
+                                </StackPanel>
+                            </Border>
                         </Grid>
-                        <StackPanel Grid.Row="2" HorizontalAlignment="Center">
-                            <TextBlock Text="{Binding PlayerHealth, StringFormat='Здоров’я: {0}'}" Style="{StaticResource InventoryValue}" />
-                            <TextBlock Text="{Binding PlayerAttack, StringFormat='Атака: {0}'}" Style="{StaticResource InventoryValue}" />
-                            <TextBlock Text="{Binding PlayerDefense, StringFormat='Захист: {0}'}" Style="{StaticResource InventoryValue}" />
-                        </StackPanel>
-                    </Grid>
+                    </Border>
                 </Border>
-                <Grid Grid.Column="1">
+
+                <!-- Права колонка: щільна сітка рюкзака + огляд предмета -->
+                <Grid Grid.Column="2">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
-                    <Border x:Name="OwnedItemsPanel" Style="{StaticResource InventoryPanel}">
-                        <StackPanel>
-                            <TextBlock Style="{StaticResource InventoryCaption}" Margin="0,0,0,8">
-                                <Run Text="Комірки: " /><Run Text="{Binding UsedSlots, Mode=OneWay}" />
-                                <Run Text=" / " /><Run Text="{Binding Capacity, Mode=OneWay}" />
-                            </TextBlock>
-                            <Viewbox Stretch="Uniform" StretchDirection="DownOnly" HorizontalAlignment="Left">
-                            <ItemsControl x:Name="InventoryList" ItemsSource="{Binding Slots}" Width="640">
-                                <ItemsControl.ItemsPanel>
-                                    <ItemsPanelTemplate><UniformGrid Columns="8" /></ItemsPanelTemplate>
-                                </ItemsControl.ItemsPanel>
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <Button x:Name="SlotButton" Style="{StaticResource InventorySlot}"
-                                                Command="{Binding DataContext.SelectItemCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                CommandParameter="{Binding}" ToolTip="{Binding Hint}" AutomationProperties.Name="{Binding Hint}">
-                                            <Grid>
-                                                <ContentControl Content="{Binding Stack.Item}" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                                <TextBlock x:Name="ItemQuantity" Text="{Binding Stack.Quantity}" Style="{StaticResource InventoryQuantity}" />
-                                            </Grid>
-                                        </Button>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                            </Viewbox>
-                        </StackPanel>
-                    </Border>
-                    <Border x:Name="ItemDetailsPanel" Grid.Row="1" Style="{StaticResource InventoryPanel}" Margin="0,16,0,0">
-                        <Grid>
-                            <StackPanel Style="{StaticResource InventorySelectionHint}">
-                                <TextBlock Text="Виберіть предмет у сітці" Style="{StaticResource InventoryHeading}" />
-                                <TextBlock Text="Тут з’являться його характеристики. Меч і броню можна вдягнути." Style="{StaticResource InventoryCaption}" />
-                                <TextBlock Text="Інвентар порожній. Предмети можна придбати на ринку міста."
-                                           Style="{StaticResource EmptyInventoryMessage}" />
+
+                    <!-- Сітка слотів -->
+                    <Border x:Name="OwnedItemsPanel" Background="#090A0C" Padding="2">
+                        <Border Style="{StaticResource InventoryPanel}">
+                            <StackPanel>
+                                <DockPanel Margin="0,0,0,10">
+                                    <TextBlock DockPanel.Dock="Right" FontFamily="Consolas" FontSize="13" Foreground="#989EA9" VerticalAlignment="Center">
+                                        <Run Text="Слоти: " />
+                                        <Run Text="{Binding UsedSlots, Mode=OneWay}" Foreground="#E5B94E" FontWeight="Bold" />
+                                        <Run Text="/" />
+                                        <Run Text="{Binding Capacity, Mode=OneWay}" />
+                                    </TextBlock>
+                                    <TextBlock Text="РЮКЗАК" FontFamily="Consolas" Foreground="#F3EBD8" FontSize="15" FontWeight="Bold" />
+                                </DockPanel>
+
+                                <Viewbox Stretch="Uniform" StretchDirection="DownOnly" HorizontalAlignment="Left">
+                                    <ItemsControl x:Name="InventoryList" ItemsSource="{Binding Slots}" Width="608">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <UniformGrid Columns="8" />
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Button x:Name="SlotButton" Style="{StaticResource InventorySlot}"
+                                                        Command="{Binding DataContext.SelectItemCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                        CommandParameter="{Binding}" ToolTip="{Binding Hint}" AutomationProperties.Name="{Binding Hint}">
+                                                    <Grid>
+                                                        <ContentControl Content="{Binding Stack.Item}"
+                                                                        ContentTemplate="{StaticResource InventoryItemIconTemplate}"
+                                                                        HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                        <TextBlock x:Name="ItemQuantity" Text="{Binding Stack.Quantity}" Style="{StaticResource InventoryQuantity}" />
+                                                    </Grid>
+                                                </Button>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </Viewbox>
                             </StackPanel>
-                            <DockPanel Visibility="{Binding HasSelection, Converter={StaticResource BooleanToVisibility}}">
-                                <Button x:Name="EquipButton" DockPanel.Dock="Bottom" Content="{Binding EquipButtonText}" Style="{StaticResource InventoryAction}"
-                                        Command="{Binding EquipCommand}" CommandParameter="{Binding SelectedItem.Item}" Margin="0,8,0,0"
-                                        Visibility="{Binding IsEquipmentSelected, Converter={StaticResource BooleanToVisibility}}" />
-                                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                                <StackPanel>
-                                    <DockPanel Margin="0,0,0,8">
-                                        <ContentControl Content="{Binding SelectedItem.Item}" DockPanel.Dock="Left" Margin="0,0,14,0" />
-                                        <TextBlock Text="{Binding SelectedItem.Item.Name}" Style="{StaticResource InventoryHeading}" />
-                                    </DockPanel>
-                                    <TextBlock Text="{Binding SelectedItem.Item.Description}" Style="{StaticResource InventoryCaption}" />
-                                    <TextBlock Text="{Binding SelectedItemStats}" Style="{StaticResource InventoryValue}" />
-                                    <WrapPanel>
-                                        <TextBlock x:Name="SelectedQuantity" Text="{Binding SelectedItem.Quantity, StringFormat='Кількість: {0}'}" Style="{StaticResource InventoryValue}" />
-                                        <TextBlock x:Name="ItemLevel" Text="{Binding SelectedItem.Item.Level, StringFormat='Рівень: {0}'}" Style="{StaticResource InventoryValue}" />
-                                        <TextBlock Text="{Binding SelectedItem.Item.Price, StringFormat='Ціна: {0} золота'}" Style="{StaticResource InventoryValue}" />
-                                    </WrapPanel>
+                        </Border>
+                    </Border>
+
+                    <!-- Компактна панель опису предмета (вміщується без зайвого скролбара) -->
+                    <Border x:Name="ItemDetailsPanel" Grid.Row="1" Background="#090A0C" Padding="2" Margin="0,12,0,0">
+                        <Border Style="{StaticResource InventoryPanel}">
+                            <Grid>
+                                <StackPanel Style="{StaticResource InventorySelectionHint}">
+                                    <TextBlock Text="Оберіть предмет у рюкзаку" Style="{StaticResource InventoryHeading}" />
+                                    <TextBlock Text="Натисніть на комірку, щоб переглянути параметри, вдягнути або видалити предмет." Style="{StaticResource InventoryCaption}" Margin="0,4,0,0" />
+                                    <TextBlock Text="Інвентар порожній. Предмети можна придбати на ринку міста."
+                                               Style="{StaticResource EmptyInventoryMessage}" />
                                 </StackPanel>
-                                </ScrollViewer>
-                            </DockPanel>
-                        </Grid>
+
+                                <Grid Visibility="{Binding HasSelection, Converter={StaticResource BooleanToVisibility}}" VerticalAlignment="Center">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="78" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+
+                                    <Border Grid.Column="0" Width="68" Height="68" Background="#090A0C" Padding="2"
+                                            HorizontalAlignment="Left" VerticalAlignment="Center">
+                                        <Border Background="#111317" BorderThickness="2,2,0,0" BorderBrush="#0B0C0F">
+                                            <Border BorderThickness="0,0,2,2" BorderBrush="#2E323D">
+                                                <ContentControl Content="{Binding SelectedItem.Item}"
+                                                                ContentTemplate="{StaticResource InventoryItemIconTemplate}"
+                                                                HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                            </Border>
+                                        </Border>
+                                    </Border>
+
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="6,0,12,0">
+                                        <TextBlock Text="{Binding SelectedItem.Item.Name}" Style="{StaticResource InventoryHeading}" />
+                                        <TextBlock Text="{Binding SelectedItem.Item.Description}" Style="{StaticResource InventoryCaption}" Margin="0,2,0,4" />
+                                        <TextBlock Text="{Binding SelectedItemStats}" Foreground="#E5B94E" FontFamily="Consolas" FontSize="13" FontWeight="Bold" Margin="0,0,0,4" />
+                                        <WrapPanel>
+                                            <TextBlock x:Name="SelectedQuantity" Text="{Binding SelectedItem.Quantity, StringFormat='К-сть: {0}'}" Style="{StaticResource InventoryValue}" />
+                                            <TextBlock x:Name="ItemLevel" Text="{Binding SelectedItem.Item.Level, StringFormat='Рів. {0}'}" Style="{StaticResource InventoryValue}" />
+                                            <TextBlock Text="{Binding SelectedItem.Item.Price, StringFormat='Ціна: {0} зол.'}" Style="{StaticResource InventoryValue}" />
+                                        </WrapPanel>
+                                    </StackPanel>
+
+                                    <StackPanel Grid.Column="2" VerticalAlignment="Center" MinWidth="136">
+                                        <Button x:Name="EquipButton" Content="{Binding EquipButtonText}"
+                                                Style="{StaticResource InventoryAction}" Margin="0,0,0,6"
+                                                Command="{Binding EquipCommand}" CommandParameter="{Binding SelectedItem.Item}"
+                                                Visibility="{Binding IsEquipmentSelected, Converter={StaticResource BooleanToVisibility}}" />
+                                        <Button x:Name="DeleteItemButton" Content="{Binding DeleteButtonText}"
+                                                Style="{StaticResource InventoryDangerAction}"
+                                                Command="{Binding DeleteItemCommand}" CommandParameter="{Binding SelectedItem.Item}" />
+                                        <Button x:Name="DeleteAllItemButton" Content="Видалити все"
+                                                Style="{StaticResource InventoryDangerAction}" Margin="0,6,0,0"
+                                                Command="{Binding DeleteAllItemCommand}" CommandParameter="{Binding SelectedItem.Item}"
+                                                Visibility="{Binding HasMultipleSelected, Converter={StaticResource BooleanToVisibility}}" />
+                                    </StackPanel>
+                                </Grid>
+                            </Grid>
+                        </Border>
                     </Border>
                 </Grid>
             </Grid>
-            <TextBlock x:Name="OperationStatus" Grid.Row="3" Text="{Binding StatusMessage}" Style="{StaticResource InventoryStatus}"
+
+            <TextBlock x:Name="OperationStatus" Grid.Row="2" Text="{Binding StatusMessage}" Style="{StaticResource InventoryStatus}"
                        AutomationProperties.LiveSetting="Polite" />
         </Grid>
     </Grid>

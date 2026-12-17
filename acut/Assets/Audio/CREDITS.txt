@@ -1,0 +1,9 @@
+Audio Credits (CC0 1.0 Public Domain):
+
+- lobby-theme.mp3: "Town Theme RPG" by cynicmusic (The Cynic Project)
+  Source: https://opengameart.org/content/town-theme-rpg
+  License: CC0 1.0 Universal (Public Domain)
+
+- battle-theme.mp3: "Battle Theme A" by cynicmusic (The Cynic Project)
+  Source: https://opengameart.org/content/battle-theme-a
+  License: CC0 1.0 Universal (Public Domain)

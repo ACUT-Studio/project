@@ -13,7 +13,7 @@ namespace Acut.Data;
 public sealed class DatabaseInitializer
 {
     /// <summary>Поточна версія схеми. Нова версія N додає файл Sql/migration_00N.sql.</summary>
-    public const int CurrentSchemaVersion = 5;
+    public const int CurrentSchemaVersion = 8;
 
     private readonly SqliteConnectionFactory _factory;
     private readonly ILogger<DatabaseInitializer> _logger;
@@ -62,44 +62,127 @@ public sealed class DatabaseInitializer
                 _factory.DatabasePath, version, CurrentSchemaVersion);
         }
 
-        // Усе або нічого: якщо скрипт впаде, транзакція відкотиться разом із версією схеми.
-        using var transaction = connection.BeginTransaction();
+        // SQLite дозволяє перестворення таблиць з CHECK лише при вимкнених FK поза транзакцією;
+        // перед COMMIT перевіряємо цілісність через PRAGMA foreign_key_check.
+        SqlHelper.Execute(connection, null, "PRAGMA foreign_keys = OFF;");
         try
         {
-            if (isNewDatabase)
+            // Усе або нічого: якщо скрипт впаде, транзакція відкотиться разом із версією схеми.
+            using var transaction = connection.BeginTransaction();
+            try
             {
-                _logger.LogDebug("Applying base schema script {ScriptName}", "schema.sql");
-                Execute(connection, transaction, ReadResource("schema.sql"));
-                version = 1;
+                if (isNewDatabase)
+                {
+                    _logger.LogDebug("Applying base schema script {ScriptName}", "schema.sql");
+                    Execute(connection, transaction, ReadResource("schema.sql"));
+                    version = 1;
+                }
+                for (var next = version + 1; next <= CurrentSchemaVersion; next++)
+                {
+                    if (isNewDatabase && next == 6)
+                    {
+                        _logger.LogDebug("Applying catalog seed script {ScriptName}", "seed.sql");
+                        Execute(connection, transaction, ReadResource("seed.sql"));
+                    }
+
+                    if (next == 6)
+                        EnsureBattleBuffColumns(connection, transaction);
+                    if (next == 7)
+                        EnsureEnemyLevelColumn(connection, transaction);
+                    if (next == 8)
+                        EnsurePlayerStatPointsColumn(connection, transaction);
+
+                    var scriptName = $"migration_{next:D3}.sql";
+                    _logger.LogDebug("Applying migration script {ScriptName}", scriptName);
+                    Execute(connection, transaction, ReadResource(scriptName));
+                }
+
+                if (isNewDatabase && CurrentSchemaVersion < 6)
+                {
+                    _logger.LogDebug("Applying catalog seed script {ScriptName}", "seed.sql");
+                    Execute(connection, transaction, ReadResource("seed.sql"));
+                }
+
+                if (SqlHelper.Scalar(connection, transaction, "PRAGMA foreign_key_check;") is not null)
+                    throw new InvalidOperationException("Міграція порушила цілісність зовнішніх ключів БД.");
+
+                SetUserVersion(connection, transaction, CurrentSchemaVersion);
+                transaction.Commit();
+                stopwatch.Stop();
+
+                _logger.LogInformation(
+                    "Database initialization completed at {DatabasePath} (schema version {SchemaVersion}, elapsed {ElapsedMs} ms)",
+                    _factory.DatabasePath, CurrentSchemaVersion, stopwatch.ElapsedMilliseconds);
             }
-            for (var next = version + 1; next <= CurrentSchemaVersion; next++)
+            catch (Exception ex)
             {
-                var scriptName = $"migration_{next:D3}.sql";
-                _logger.LogDebug("Applying migration script {ScriptName}", scriptName);
-                Execute(connection, transaction, ReadResource(scriptName));
+                _logger.LogError(
+                    ex,
+                    "Database initialization failed at {DatabasePath} (from version {FromVersion} to {TargetVersion}); transaction rolled back",
+                    _factory.DatabasePath, initialVersion, CurrentSchemaVersion);
+                throw;
             }
-
-            if (isNewDatabase)
-            {
-                _logger.LogDebug("Applying catalog seed script {ScriptName}", "seed.sql");
-                Execute(connection, transaction, ReadResource("seed.sql"));
-            }
-
-            SetUserVersion(connection, transaction, CurrentSchemaVersion);
-            transaction.Commit();
-            stopwatch.Stop();
-
-            _logger.LogInformation(
-                "Database initialization completed at {DatabasePath} (schema version {SchemaVersion}, elapsed {ElapsedMs} ms)",
-                _factory.DatabasePath, CurrentSchemaVersion, stopwatch.ElapsedMilliseconds);
         }
-        catch (Exception ex)
+        finally
         {
-            _logger.LogError(
-                ex,
-                "Database initialization failed at {DatabasePath} (from version {FromVersion} to {TargetVersion}); transaction rolled back",
-                _factory.DatabasePath, initialVersion, CurrentSchemaVersion);
-            throw;
+            SqlHelper.Execute(connection, null, "PRAGMA foreign_keys = ON;");
+        }
+    }
+
+    private void EnsureBattleBuffColumns(SqliteConnection connection, SqliteTransaction transaction)
+    {
+        var columns = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        using (var cmd = SqlHelper.CreateCommand(connection, transaction, "PRAGMA table_info(ActiveBattle);"))
+        using (var reader = cmd.ExecuteReader())
+        {
+            while (reader.Read())
+                columns.Add(reader.GetString(1));
+        }
+
+        if (!columns.Contains("PlayerAttackBonus"))
+        {
+            _logger.LogDebug("Adding column {ColumnName} to {TableName}", "PlayerAttackBonus", "ActiveBattle");
+            Execute(connection, transaction, "ALTER TABLE ActiveBattle ADD COLUMN PlayerAttackBonus INTEGER NOT NULL DEFAULT 0 CHECK (PlayerAttackBonus >= 0);");
+        }
+        if (!columns.Contains("PlayerDefenseBonus"))
+        {
+            _logger.LogDebug("Adding column {ColumnName} to {TableName}", "PlayerDefenseBonus", "ActiveBattle");
+            Execute(connection, transaction, "ALTER TABLE ActiveBattle ADD COLUMN PlayerDefenseBonus INTEGER NOT NULL DEFAULT 0 CHECK (PlayerDefenseBonus >= 0);");
+        }
+    }
+
+    private void EnsureEnemyLevelColumn(SqliteConnection connection, SqliteTransaction transaction)
+    {
+        var columns = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        using (var cmd = SqlHelper.CreateCommand(connection, transaction, "PRAGMA table_info(EnemyDefinition);"))
+        using (var reader = cmd.ExecuteReader())
+        {
+            while (reader.Read())
+                columns.Add(reader.GetString(1));
+        }
+
+        if (!columns.Contains("Level"))
+        {
+            _logger.LogDebug("Adding column {ColumnName} to {TableName}", "Level", "EnemyDefinition");
+            Execute(connection, transaction, "ALTER TABLE EnemyDefinition ADD COLUMN Level INTEGER NOT NULL DEFAULT 1 CHECK (Level >= 1);");
+        }
+    }
+
+    private void EnsurePlayerStatPointsColumn(SqliteConnection connection, SqliteTransaction transaction)
+    {
+        var columns = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        using (var cmd = SqlHelper.CreateCommand(connection, transaction, "PRAGMA table_info(Player);"))
+        using (var reader = cmd.ExecuteReader())
+        {
+            while (reader.Read())
+                columns.Add(reader.GetString(1));
+        }
+
+        if (!columns.Contains("StatPoints"))
+        {
+            _logger.LogDebug("Adding column {ColumnName} to {TableName}", "StatPoints", "Player");
+            Execute(connection, transaction, "ALTER TABLE Player ADD COLUMN StatPoints INTEGER NOT NULL DEFAULT 0 CHECK (StatPoints >= 0);");
+            Execute(connection, transaction, "UPDATE Player SET StatPoints = MAX(0, Level - 1);");
         }
     }
 

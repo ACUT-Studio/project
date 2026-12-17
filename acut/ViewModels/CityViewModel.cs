@@ -43,7 +43,24 @@ public sealed record BuildOption(BuildingType Type, string Name, int BuildCost, 
     });
 }
 
-public sealed record CraftingOption(Recipe Recipe, string Name, string Ingredients, bool CanCraft);
+public sealed record CraftingIngredientRow(string Name, int Owned, int Required)
+{
+    public bool IsEnough => Owned >= Required;
+    public string QuantityText => $"{Owned}/{Required}";
+}
+
+public sealed record CraftingOption(
+    Recipe Recipe,
+    string Name,
+    string Ingredients,
+    bool CanCraft,
+    string ResultItemName,
+    string Description,
+    int OwnedCount,
+    IReadOnlyList<CraftingIngredientRow> IngredientRows);
+
+public sealed record OwnedPotionRow(string Name, string Description, int Quantity);
+
 public sealed record StockRow(Stock Stock, string Name, decimal Price, int Quantity);
 
 /// <summary>Лобі та пауза. Таймер працює лише в активному місті.</summary>
@@ -141,6 +158,7 @@ public sealed class CityViewModel : ViewModelBase, IDisposable
         StartBattleCommand = new RelayCommand(p => StartBattle(p as EnemyDefinition),
             p => IsPlaying && !_disposed && p is EnemyDefinition enemy && Enemies.Contains(enemy));
         SaveCommand = new RelayCommand(Save);
+        OpenSettingsCommand = new RelayCommand(() => _navigation.NavigateTo<SettingsViewModel>(), () => IsPaused && !_disposed);
         ExitToMenuCommand = new RelayCommand(ExitToMenu);
 
         _timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
@@ -153,6 +171,8 @@ public sealed class CityViewModel : ViewModelBase, IDisposable
     public ObservableCollection<BuildOption> BuildOptions { get; } = new();
     public ObservableCollection<CityPlot> Plots { get; } = new();
     public ObservableCollection<CraftingOption> CraftingOptions { get; } = new();
+    public ObservableCollection<OwnedPotionRow> OwnedPotions { get; } = new();
+    public ObservableCollection<OwnedPotionRow> OwnedAlchemyItems { get; } = new();
     public ObservableCollection<StockRow> Stocks { get; } = new();
     public IReadOnlyList<EnemyDefinition> Enemies { get; }
     public ProgressViewModel Progress { get; }
@@ -163,6 +183,11 @@ public sealed class CityViewModel : ViewModelBase, IDisposable
     public IReadOnlyList<Item> MarketItems => _session.City.Shop?.Assortment ?? [];
     public bool HasWorkshop => _session.City.HasWorkshop;
     public bool HasMarket => _session.City.HasMarket;
+    public bool HasOwnedPotions => OwnedPotions.Count > 0;
+    public bool HasOwnedAlchemyItems => OwnedAlchemyItems.Count > 0;
+    public int InventoryUsedSlots => _session.Player.Inventory.GetItems().Count;
+    public int InventoryCapacity => _session.Player.Inventory.Capacity;
+    public int PotionsCrafted => _session.Player.Statistics.PotionsCrafted;
     public string CraftingHint => HasWorkshop ? "Зіллєваріння" : "Побудуйте майстерню зілля.";
     public string MarketHint => HasMarket ? "Ринок" : "Побудуйте ринок.";
     public bool IsCraftingOpen { get => _isCraftingOpen; private set => SetProperty(ref _isCraftingOpen, value); }
@@ -195,6 +220,12 @@ public sealed class CityViewModel : ViewModelBase, IDisposable
     public int StonePerTick => _session.City.GetBuildings().Sum(b => b.OutputPerTick.Stone);
     public int Level => _session.Player.Level;
     public int Experience => _session.Player.Experience;
+    public int ExperienceForNextLevel => _session.Player.ExperienceForNextLevel;
+    public int ExperienceToNextLevel => Math.Max(0, ExperienceForNextLevel - Experience);
+    public string ExperienceText => $"XP {Experience} / {ExperienceForNextLevel}";
+    public string ExperienceTooltip => $"Досвід: {Experience} / {ExperienceForNextLevel} · до рівня {Level + 1}: ще {ExperienceToNextLevel} XP";
+    public int StatPoints => _session.Player.StatPoints;
+    public bool HasStatPoints => StatPoints > 0;
     public int Population => _session.City.Population;
     public int IncomePerTick => _session.City.GetBuildings().Sum(b => b.OutputPerTick.Gold);
     public bool IsPaused => _session.CurrentState == GameState.Paused;
@@ -222,6 +253,7 @@ public sealed class CityViewModel : ViewModelBase, IDisposable
     public RelayCommand TogglePauseCommand { get; }
     public RelayCommand ResumeCommand { get; }
     public RelayCommand SaveCommand { get; }
+    public RelayCommand OpenSettingsCommand { get; }
     public RelayCommand ExitToMenuCommand { get; }
 
     private void OnTick(object? sender, EventArgs e)
@@ -415,15 +447,47 @@ public sealed class CityViewModel : ViewModelBase, IDisposable
         if (!HasMarket) IsMarketOpen = false;
         CraftingOptions.Clear();
         foreach (var recipe in _recipes)
-            CraftingOptions.Add(new CraftingOption(recipe, recipe.Name,
-                string.Join(", ", recipe.Ingredients.Select(i =>
-                    $"{i.Key.Name}: {_session.Player.Inventory.GetQuantity(i.Key)}/{i.Value}")),
-                HasWorkshop && recipe.CanCraft(_session.Player.Inventory)));
+        {
+            var ingredientRows = recipe.Ingredients
+                .Select(i => new CraftingIngredientRow(i.Key.Name, _session.Player.Inventory.GetQuantity(i.Key), i.Value))
+                .ToArray();
+            CraftingOptions.Add(new CraftingOption(
+                recipe,
+                recipe.Name,
+                string.Join(", ", ingredientRows.Select(i => $"{i.Name}: {i.QuantityText}")),
+                HasWorkshop && recipe.CanCraft(_session.Player.Inventory),
+                recipe.Result.Name,
+                recipe.Result.Description,
+                _session.Player.Inventory.GetQuantity(recipe.Result),
+                ingredientRows));
+        }
+
+        OwnedPotions.Clear();
+        OwnedAlchemyItems.Clear();
+        foreach (var stack in _session.Player.Inventory.GetItems())
+        {
+            if (stack.Item is Potion)
+            {
+                var row = new OwnedPotionRow(stack.Item.Name, stack.Item.Description, stack.Quantity);
+                OwnedPotions.Add(row);
+                OwnedAlchemyItems.Add(row);
+            }
+            else if (stack.Item is Material)
+            {
+                OwnedAlchemyItems.Add(new OwnedPotionRow(stack.Item.Name, stack.Item.Description, stack.Quantity));
+            }
+        }
+
         Stocks.Clear();
         foreach (var stock in _session.City.Market.Stocks)
             Stocks.Add(new StockRow(stock, stock.Name, stock.Price, _session.Player.StockHoldings.GetValueOrDefault(stock.Id)));
         OnPropertyChanged(nameof(HasWorkshop));
         OnPropertyChanged(nameof(HasMarket));
+        OnPropertyChanged(nameof(HasOwnedPotions));
+        OnPropertyChanged(nameof(HasOwnedAlchemyItems));
+        OnPropertyChanged(nameof(InventoryUsedSlots));
+        OnPropertyChanged(nameof(InventoryCapacity));
+        OnPropertyChanged(nameof(PotionsCrafted));
         OnPropertyChanged(nameof(CraftingHint));
         OnPropertyChanged(nameof(MarketHint));
     }
@@ -469,6 +533,12 @@ public sealed class CityViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(Population));
         OnPropertyChanged(nameof(Level));
         OnPropertyChanged(nameof(Experience));
+        OnPropertyChanged(nameof(ExperienceForNextLevel));
+        OnPropertyChanged(nameof(ExperienceToNextLevel));
+        OnPropertyChanged(nameof(ExperienceText));
+        OnPropertyChanged(nameof(ExperienceTooltip));
+        OnPropertyChanged(nameof(StatPoints));
+        OnPropertyChanged(nameof(HasStatPoints));
         OnPropertyChanged(nameof(IncomePerTick));
 
         var index = 0;
